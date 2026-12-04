@@ -94,6 +94,7 @@ isometric map layers (slate, light slate, orange top) with a white survey flight
 | 209 img, FC6310 5472x3648 | GPU | OOM in OpenMVS (30/31 GB), "scene unbounded", 8 components (main 172). Fixed in v2 by retries + --auto-boundary: NOT yet re-tested |
 | same 209, **v2 code** | GPU | 2026-11-30: 39.0 min total (ODM 33.7), NO OOM this time, 193/209 aligned (92.3%), 0.66 px, GSD 0.52 cm, GNSS res. 1.26 m (CE90 1.98 / LE90 0.87). OpenSfM log: 4 reconstructions (177/12/2/2) but QA said "1 component" (stats.json under-reports) → fixed by reading the log. vari.tif 286 MB vs ortho 238 MB. OOM ladder still NOT exercised |
 | same 420 M3M, **v2 code** | GPU | 2026-11-29: 130.5 min total (ODM 122.6), 420/420, 0.82 px, 1 component, GSD 1.90 cm, GNSS res. 0.18 m, CE90 0.27 / LE90 0.23 m — identical to earlier runs. RtkFlag = 16 (single GPS) in all 420 → heights left "as recorded" (DSM median −26.9 m). QA: PASS WITH WARNINGS (DSM/DTM outliers only). vari.tif = 1.86 GB (larger than the 1.05 GB ortho) |
+| 188 img FC6310 4864x3648 (Drive folder), **v2.1 + 7e code** | Kaggle GPU | 2026-12-04: 67.7 min total (ODM 58.9, estimate 1.2 h), QUALITY auto = balanced (>80 img), 186/188 (98.9%), 0.54 px, 1 component, 34.6 M dense pts, GSD 1.75 cm, GNSS res. 4.31 m (CE90 8.71 / LE90 0.79), peak RAM 17/31 GB, OpenMVS used GPU (88%). QA: PASS WITH WARNINGS (DSM/DTM outliers; DSM min 37 m below p1 = pond). Heights 'as recorded' are NEGATIVE (DSM median -17.05 m): drone altitude reference, not a bug. vari.tif 1.80 GB vs ortho 1.15 GB (1.6x); output 3.5 GB. Kaggle now reports ~2.7 TB free disk |
 | same 53 (zip link), **v2.1 + 7e code** | **Colab** free T4, 2 CPU, 12 GB | 2026-12-04: FIRST COLAB RUN, all self-tests OK (chroot/mknod/CUDA work on Colab). 44.4 min total (ODM 37.5), QUALITY auto = balanced, 53/53, 0.59 px, 1 component, 10.9 M dense pts, GSD 2.64 cm, GNSS res. 6.45 m (CE90 10.87 / LE90 2.31), peak RAM 6/12 GB. QA: PASS WITH WARNINGS (DSM outliers only). Full JPG reduced to 60% (120 MP cap). vari.tif 468 MB vs ortho 285 MB (1.6x). Results copied to MyDrive |
 Note: CE90/LE90 from ODM = residuals vs the drone's own GNSS, NOT independent accuracy.
 
@@ -167,7 +168,7 @@ CPU path in final form, 7z/rar/tar, Kaggle-dataset input.
 - BUG FOUND on Colab (2026-12-04): single-file links failed, gdown 6.5.2 removed download(fuzzy=...).
   Now the file ID is read with a regex (/d/ID or id=ID) and passed as gdown.download(id=...); tested that
   gdown 6.5.2 and 5.2.0 both accept the call. Folder download (download(id=...), download_folder) unaffected.
-- First Kaggle run of the 7e code (188 img FC6310 folder, GPU): steps 0-3, self-tests, EXIF check OK.
+- 7e code CONFIRMED end-to-end on Kaggle (188-image folder) and Colab (53-image zip, single-file link): see section 6.
 - Repo moved to the public account: README badges and CITATION repository-code point to
   github.com/Sabbir0Sojib/UAV-Mapper (branch main). Author details filled in LICENSE and CITATION.cff.
 
