@@ -94,6 +94,7 @@ isometric map layers (slate, light slate, orange top) with a white survey flight
 | 209 img, FC6310 5472x3648 | GPU | OOM in OpenMVS (30/31 GB), "scene unbounded", 8 components (main 172). Fixed in v2 by retries + --auto-boundary: NOT yet re-tested |
 | same 209, **v2 code** | GPU | 2026-11-30: 39.0 min total (ODM 33.7), NO OOM this time, 193/209 aligned (92.3%), 0.66 px, GSD 0.52 cm, GNSS res. 1.26 m (CE90 1.98 / LE90 0.87). OpenSfM log: 4 reconstructions (177/12/2/2) but QA said "1 component" (stats.json under-reports) → fixed by reading the log. vari.tif 286 MB vs ortho 238 MB. OOM ladder still NOT exercised |
 | same 420 M3M, **v2 code** | GPU | 2026-11-29: 130.5 min total (ODM 122.6), 420/420, 0.82 px, 1 component, GSD 1.90 cm, GNSS res. 0.18 m, CE90 0.27 / LE90 0.23 m — identical to earlier runs. RtkFlag = 16 (single GPS) in all 420 → heights left "as recorded" (DSM median −26.9 m). QA: PASS WITH WARNINGS (DSM/DTM outliers only). vari.tif = 1.86 GB (larger than the 1.05 GB ortho) |
+| same 53 (zip link), **v2.1 + 7e code** | **Colab** free T4, 2 CPU, 12 GB | 2026-12-04: FIRST COLAB RUN, all self-tests OK (chroot/mknod/CUDA work on Colab). 44.4 min total (ODM 37.5), QUALITY auto = balanced, 53/53, 0.59 px, 1 component, 10.9 M dense pts, GSD 2.64 cm, GNSS res. 6.45 m (CE90 10.87 / LE90 2.31), peak RAM 6/12 GB. QA: PASS WITH WARNINGS (DSM outliers only). Full JPG reduced to 60% (120 MP cap). vari.tif 468 MB vs ortho 285 MB (1.6x). Results copied to MyDrive |
 Note: CE90/LE90 from ODM = residuals vs the drone's own GNSS, NOT independent accuracy.
 
 ## 7. Status of v2 (current code)
@@ -133,8 +134,7 @@ CPU path in final form, 7z/rar/tar, Kaggle-dataset input.
 - GPU libs: first of /usr/local/nvidia/lib64 (Kaggle), /usr/lib64-nvidia (Colab), else ldconfig -p
   (excluding compat). On Kaggle this is the same folder as before.
 - RAM < 24 GB (free Colab ~12 GB): QUALITY auto = balanced (<=80 images) / fast; full JPG capped 120 MP.
-- UNKNOWN on Colab: whether chroot and mknod are permitted in its container. The self-tests
-  (odm_starts, cuda) will show it on the first run.
+- CONFIRMED 2026-12-04 (53-image run): chroot, mknod, CUDA and popsift all work on free Colab; see section 6.
 - Messages no longer mention Kaggle-only limits when not on Kaggle; methods_draft names the platform.
 
 ## 7d. Final local check (2026-11-30, run outside Kaggle with synthetic data)
