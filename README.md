@@ -3,8 +3,8 @@
   <h1>UAV Mapper</h1>
   <p>Drone photos to orthomosaics, elevation models and QA reports, free on Kaggle and Google Colab</p>
   <p>
-    <a href="https://www.kaggle.com/kernels/welcome?src=https://github.com/Rutttiuwu/UAV-EW-EW/blob/main/notebook/uav_mapper_kaggle.ipynb"><img src="https://img.shields.io/badge/Open%20in-Kaggle-20BEFF?logo=kaggle&logoColor=white" alt="Open in Kaggle"></a>
-    <a href="https://colab.research.google.com/github/Rutttiuwu/UAV-EW-EW/blob/main/notebook/uav_mapper_colab.ipynb"><img src="https://img.shields.io/badge/Open%20in-Colab-F9AB00?logo=googlecolab&logoColor=white" alt="Open in Colab"></a>
+    <a href="https://www.kaggle.com/kernels/welcome?src=https://github.com/Sabbir0Sojib/UAV-Mapper/blob/main/notebook/uav_mapper_kaggle.ipynb"><img src="https://img.shields.io/badge/Open%20in-Kaggle-20BEFF?logo=kaggle&logoColor=white" alt="Open in Kaggle"></a>
+    <a href="https://colab.research.google.com/github/Sabbir0Sojib/UAV-Mapper/blob/main/notebook/uav_mapper_colab.ipynb"><img src="https://img.shields.io/badge/Open%20in-Colab-F9AB00?logo=googlecolab&logoColor=white" alt="Open in Colab"></a>
   </p>
   <img src=".github/assets/platforms.svg" alt="Kaggle, Google Colab"><img src="https://skillicons.dev/icons?i=py,c,bash,linux,ubuntu,opencv" alt="Python, C, Bash, Linux, Ubuntu, OpenCV">
 </div>
