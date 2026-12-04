@@ -3,10 +3,10 @@ message: "If you use this notebook in your research, please cite it as below, an
 title: "UAV Mapper: drone photogrammetry on Kaggle and Colab with OpenDroneMap"
 type: software
 authors:
-  - family-names: "[FAMILY NAME]"
-    given-names: "[GIVEN NAME]"
-    # orcid: "https://orcid.org/0000-0000-0000-0000"
-    # affiliation: "[UNIVERSITY / INSTITUTE]"
+  - family-names: "Islam"
+    given-names: "Md Sabbir"
+    orcid: "https://orcid.org/0009-0001-9474-9287"
+    affiliation: "Department of Geography and Environment, Pabna University of Science and Technology, Bangladesh"
 license: MIT
 version: "2.1.0"
 date-released: "2026-11-30"

@@ -15,8 +15,8 @@ The notebook cell is stored in this repository as `kaggle_odm_pipeline.py` (sing
 `colab_uav_mapper.py`, `notebook/uav_mapper_kaggle.ipynb` and `notebook/uav_mapper_colab.ipynb` are GENERATED from it: after every edit of the .py file run
 `python tools/build_notebook.py` and commit both files together.
 Public-repo files: README.md, LICENSE (MIT), NOTICE, CITATION.cff, CHANGELOG.md, CONTRIBUTING.md,
-.github/ISSUE_TEMPLATE/. LICENSE and CITATION.cff still contain [AUTHOR NAME] / [OWNER] placeholders
-(user will move the repo to their main GitHub account). README style (user's choice): short and clean, centered header (.github/assets/logo.svg, title,
+.github/ISSUE_TEMPLATE/. Author: Md Sabbir Islam (ORCID 0009-0001-9474-9287, Geography and Environment, PUST);
+public repo github.com/Sabbir0Sojib/UAV-Mapper (default branch main). README style (user's choice): short and clean, centered header (.github/assets/logo.svg, title,
 one-line tagline, Open in Kaggle/Colab shields badges, icon row = .github/assets/platforms.svg
 (Kaggle + Colab tiles drawn in skillicons style, Simple Icons CC0 paths; skillicons.dev has no Kaggle/Colab)
 immediately followed, with no whitespace, by the skillicons.dev row).
@@ -165,7 +165,7 @@ CPU path in final form, 7z/rar/tar, Kaggle-dataset input.
   sentinel key now includes the names of the attached datasets.
 - subprocess output decoded with errors="replace" (sh, run_cmd, ODM log reader).
 - Repo moved to the public account: README badges and CITATION repository-code point to
-  github.com/Sabbir0Sojib/UAV-Mapper (branch main). Author name placeholders are still open.
+  github.com/Sabbir0Sojib/UAV-Mapper (branch main). Author details filled in LICENSE and CITATION.cff.
 
 ## 8. Planned test order
 1. 53-image zip, GPU (regression: expect ~0.58 px, ~39 min).
