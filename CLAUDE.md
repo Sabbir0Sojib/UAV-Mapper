@@ -153,6 +153,20 @@ CPU path in final form, 7z/rar/tar, Kaggle-dataset input.
   skipped with a "Band roles found" message; check on the first real MS run).
 - Low-RAM option choice and lower_opt verified. ODM itself, chroot, GPU and Colab were NOT run here.
 
+## 7e. Code review fixes (2026-12-04, NOT yet run on Kaggle or Colab)
+- Settings validated right after the imports (_choice): MODE/QUALITY/HEIGHT_REF/RADIOMETRIC/ODM_BUILD are
+  lower-cased, MODE "ms" = "multispectral", invalid values raise a plain-English error before any download.
+- PROJECT_NAME is sanitised to [A-Za-z0-9_-] (it is used unquoted in the ODM shell command).
+- Before linking a job's photos, the ODM project folder (P) is deleted: a rerun after a crash in the same
+  session used to keep old photos and reuse old ODM stage results.
+- OOM retry 2: if the failure came after openmvs and --optimize-disk-space is on (>300 images), rerun from
+  opensfm, because ODM 3.6.2 deletes undistorted/reconstruction.json and the dense files after openmvs.
+- The download sentinel is removed when a job's raw photos are deleted (two-job runs); the Kaggle-dataset
+  sentinel key now includes the names of the attached datasets.
+- subprocess output decoded with errors="replace" (sh, run_cmd, ODM log reader).
+- Repo moved to the public account: README badges and CITATION repository-code point to
+  github.com/Sabbir0Sojib/UAV-Mapper (branch main). Author name placeholders are still open.
+
 ## 8. Planned test order
 1. 53-image zip, GPU (regression: expect ~0.58 px, ~39 min).
 2. Small M3M subset (~30 captures: 30 _D.JPG + 120 _MS_*.TIF), MODE="auto" → RGB + MS jobs.

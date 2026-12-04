@@ -37,6 +37,23 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import numpy as np
 
+# Check the settings first, so a typo stops the run at once with a clear message
+def _choice(name, value, allowed, aliases=None):
+    v = str(value).strip().lower()
+    v = (aliases or {}).get(v, v)
+    if v not in allowed:
+        raise RuntimeError(f'{name} = "{value}" is not valid. Use one of: ' + ", ".join(f'"{a}"' for a in allowed))
+    return v
+MODE = _choice("MODE", MODE, ["auto", "rgb", "multispectral"], {"ms": "multispectral"})
+QUALITY = _choice("QUALITY", QUALITY, ["auto", "fast", "balanced", "high"])
+HEIGHT_REF = _choice("HEIGHT_REF", HEIGHT_REF, ["auto", "ellipsoid", "msl"])
+RADIOMETRIC = _choice("RADIOMETRIC", RADIOMETRIC, ["auto", "camera+sun", "camera", "none"])
+ODM_BUILD = _choice("ODM_BUILD", ODM_BUILD, ["tested", "latest"])
+_name = re.sub(r"[^A-Za-z0-9_-]+", "_", str(PROJECT_NAME).strip()).strip("_") or "my_survey"
+if _name != PROJECT_NAME:
+    print(f'NOTE: PROJECT_NAME changed to "{_name}" (only letters, numbers, - and _ can be used).')
+    PROJECT_NAME = _name
+
 T_START = time.time()
 DEADLINE = T_START + TIME_BUDGET_H * 3600
 ON_KAGGLE = os.path.isdir("/kaggle/working")
@@ -49,7 +66,7 @@ _LOG = open(f"{WORK}/pipeline_log.txt", "a")
 
 def sh(cmd, timeout=3600):
     try:
-        r = subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=timeout)
+        r = subprocess.run(cmd, shell=True, capture_output=True, text=True, errors="replace", timeout=timeout)
         return (r.stdout + r.stderr).strip()
     except subprocess.TimeoutExpired:
         return "[timed out]"
@@ -57,7 +74,7 @@ def sh(cmd, timeout=3600):
 def run_cmd(args, timeout=3600):
     """Run a command without a shell (safe with any file name)."""
     try:
-        r = subprocess.run(args, capture_output=True, text=True, timeout=timeout)
+        r = subprocess.run(args, capture_output=True, text=True, errors="replace", timeout=timeout)
         return r.returncode, (r.stdout + r.stderr).strip()
     except Exception as e:
         return -1, str(e)
@@ -354,7 +371,8 @@ else:
     links = re.split(r"[\s,]+", str(DRIVE_LINK).strip())
 links = [l for l in links if l]
 SENTINEL = f"{IMG_DIR}/.download_complete"
-link_key = hashlib.sha256(json.dumps(links or ["kaggle-input"]).encode()).hexdigest()
+link_key = hashlib.sha256(json.dumps(links or ["kaggle-input"] + (sorted(os.listdir("/kaggle/input"))
+                          if os.path.isdir("/kaggle/input") else [])).encode()).hexdigest()
 if os.path.exists(SENTINEL) and open(SENTINEL).read().strip() == link_key:
     step("1) Using the images already downloaded in this session")
 else:
@@ -1413,7 +1431,7 @@ def run_odm(name, opts, conc, OUT, deadline):
            f"{opts} --max-concurrency {conc}'")
     with open(f"{OUT}/odm_log.txt", "a") as log:
         p = subprocess.Popen(cmd, shell=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                             text=True, start_new_session=True)
+                             text=True, errors="replace", start_new_session=True)
         def _stop():
             state["timed_out"] = True
             try:
@@ -1475,6 +1493,7 @@ for ji, kind in enumerate(jobs):
     name = f"{PROJECT_NAME}_{kind}"
     P, OUT = f"{ROOT}/datasets/{name}", f"{WORK}/{kind}"
     img_dst = f"{P}/images"
+    shutil.rmtree(P, ignore_errors=True)                 # start clean: no photos or results left from an earlier run
     os.makedirs(img_dst, exist_ok=True); os.makedirs(OUT, exist_ok=True)
 
     # Link images; if names repeat (several flights), add a code for each source folder
@@ -1564,6 +1583,8 @@ for ji, kind in enumerate(jobs):
             if STAGES.index(stage) <= STAGES.index("opensfm"):
                 base_opts = lower_opt(base_opts, "--feature-quality")
             rerun = stage if STAGES.index(stage) <= STAGES.index("openmvs") else "openmvs"
+            if rerun == "openmvs" and stage != "openmvs" and "--optimize-disk-space" in base_opts:
+                rerun = "opensfm"         # --optimize-disk-space already deleted the files OpenMVS needs
         opts = f"{base_opts}{extra} --rerun-from {rerun}"
         time.sleep(10)
         step(f"   OUT OF MEMORY during '{stage}'. Retry {retries}/2 from '{rerun}' with less memory "
@@ -1607,6 +1628,8 @@ for ji, kind in enumerate(jobs):
     save_manifest()
     shutil.rmtree(P, ignore_errors=True)                 # free disk for the next job
     if ji < len(jobs) - 1:                               # raw photos of this job are no longer needed
+        if os.path.exists(SENTINEL):
+            os.remove(SENTINEL)                          # photos are deleted, so a rerun must download again
         for x in items:
             try:
                 os.remove(x["path"])

@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+**Fixed**
+- Settings are checked at the start: a typo (e.g. `QUALITY = "medium"`) stops at once with a clear message; upper case is accepted
+- `PROJECT_NAME` with spaces or other characters is converted to a safe name
+- Running the notebook again in the same session no longer mixes old and new photos
+- Memory retry no longer restarts from a stage whose files `--optimize-disk-space` already deleted
+- Rerun after an RGB + multispectral run downloads the photos again instead of using an incomplete set
+- Unusual characters in the ODM log no longer stop the run
+
 ## 2.1.0 (2026-11-30)
 
 **Added**
