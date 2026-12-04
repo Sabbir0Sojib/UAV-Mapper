@@ -42,7 +42,7 @@ Runs [OpenDroneMap](https://github.com/OpenDroneMap/ODM) inside a single noteboo
    DRIVE_LINK = "/content/drive/MyDrive/flight1"
    ```
 4. **Runtime → Run all** and allow Google Drive access. Keep the tab open.
-5. Results are saved to **MyDrive/UAV_Mapper/**.
+5. Results are saved to **MyDrive/UAV_Mapper/**. Close the tab only after **You can close this tab now**.
 
 Set `CHECK_ONLY = True` to test your link and photos in about 5 minutes without processing.
 
@@ -85,13 +85,15 @@ my_survey/
 
 ## Benchmarks
 
-Kaggle free tier, Tesla T4. Colab results are welcome.
+Free tier, Tesla T4.
 
-| Camera | Images | Time | Aligned | Reprojection | GSD |
-|---|---|---|---|---|---|
-| DJI Mavic 3M | 420 | 2 h 10 min | 100% | 0.82 px | 1.9 cm |
-| DJI Phantom 4 Pro | 209 | 39 min | 92% | 0.66 px | 0.5 cm |
-| DJI Phantom 4 Pro | 53 | 39 min | 100% | 0.58 px | |
+| Platform | Camera | Images | Time | Aligned | Reprojection | GSD |
+|---|---|---|---|---|---|---|
+| Kaggle | DJI Mavic 3M | 420 | 2 h 10 min | 100% | 0.82 px | 1.9 cm |
+| Kaggle | DJI Phantom 4 Pro | 209 | 39 min | 92% | 0.66 px | 0.5 cm |
+| Kaggle | DJI Phantom 4 Pro | 188 | 1 h 8 min | 99% | 0.54 px | 1.8 cm |
+| Kaggle | DJI Phantom 4 Pro | 53 | 39 min | 100% | 0.58 px | 2.6 cm |
+| Colab | DJI Phantom 4 Pro | 53 | 44 min | 100% | 0.59 px | 2.6 cm |
 
 ## Limitations
 
@@ -100,7 +102,7 @@ Kaggle free tier, Tesla T4. Colab results are welcome.
 - Water and uniform crops reconstruct poorly.
 - Kaggle allows 12 h per session and about 30 GPU hours per week.
 - Free Colab has about 12 GB RAM; quality is lowered automatically.
-- Multispectral and Colab support are in beta.
+- Multispectral support is in beta (not yet tested on real data).
 
 ## Troubleshooting
 

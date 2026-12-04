@@ -172,6 +172,18 @@ CPU path in final form, 7z/rar/tar, Kaggle-dataset input.
 - Repo moved to the public account: README badges and CITATION repository-code point to
   github.com/Sabbir0Sojib/UAV-Mapper (branch main). Author details filled in LICENSE and CITATION.cff.
 
+## 7f. v2.2 (2026-12-04, tested locally only, NOT yet run on Kaggle or Colab)
+- write_index(digits=3) (VARI only) stores float32 with LERC_DEFLATE, MAX_Z_ERROR = 0.0005 (same precision
+  as the old rounding, values stay real VARI numbers, ~3x smaller: 4.2 vs 13.0 MB on a synthetic test).
+  lerc_ok() writes a 16x16 test file once; without LERC support the old rounding + deflate is used.
+  NDVI/NDRE/GNDVI unchanged (still float32 deflate, not rounded).
+- QA "Height reference" WARN when a DEM median < -5 m and no geoid/ellipsoid reference (drone altitude).
+- Colab end: save_to_drive() copies only new/changed files (size + mtime), then
+  google.colab.drive.flush_and_unmount() blocks until Drive has every file, then "You can close this tab now".
+  (Before: 1.1 GB "copied" in 6 s while Drive was still uploading in the background.)
+- Verified locally: postprocess() on synthetic negative-height ortho/DSM/DTM with LERC on and off; copy helper.
+- Version 2.2.0 (CHANGELOG, CITATION, manifest notebook_version). README benchmarks have a Platform column.
+
 ## 8. Planned test order
 1. 53-image zip, GPU (regression: expect ~0.58 px, ~39 min).
 2. Small M3M subset (~30 captures: 30 _D.JPG + 120 _MS_*.TIF), MODE="auto" → RGB + MS jobs.

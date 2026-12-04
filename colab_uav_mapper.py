@@ -8,7 +8,7 @@
 # ─────────────────────────────────────────────────────────────────────────────
 # ╔══════════════════════════════════════════════════════════════════════════╗
 # ║  UAV Mapper: drone images → orthomosaic, DSM, DTM, indices, QA report    ║
-# ║  OpenDroneMap 3.6.2 · Kaggle or Google Colab · GPU or CPU · v2.1         ║
+# ║  OpenDroneMap 3.6.2 · Kaggle or Google Colab · GPU or CPU · v2.2         ║
 # ╚══════════════════════════════════════════════════════════════════════════╝
 # ============================ SETTINGS ============================
 # DRIVE_LINK: Google Drive link to a folder (any number of files), a zip / 7z / rar / tar file,
@@ -90,7 +90,7 @@ def step(msg):
 def fmt(v, f="{:.2f}", none="n/a"):
     return none if v is None else f.format(v)
 
-manifest = {"project": PROJECT_NAME, "notebook_version": "v2.1", "platform": PLATFORM,
+manifest = {"project": PROJECT_NAME, "notebook_version": "v2.2", "platform": PLATFORM,
             "started_utc": time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime()),
             "settings": {"MODE": MODE, "QUALITY": QUALITY, "HEIGHT_REF": HEIGHT_REF, "RADIOMETRIC": RADIOMETRIC,
                          "ODM_BUILD": ODM_BUILD, "EXTRA_ODM": EXTRA_ODM, "IGNORE_FOLDERS": IGNORE_FOLDERS,
@@ -1015,15 +1015,33 @@ def dem_preview(path, title, stem):
     stats["valid_fraction"] = round(float(valid.mean()), 3)
     return shaded, stats
 
+_LERC = {}
+def lerc_ok():
+    """True if this GDAL can write LERC-compressed GeoTIFFs (index files about 3x smaller)."""
+    if "ok" not in _LERC:
+        try:
+            with rasterio.open("/tmp/lerc_test.tif", "w", driver="GTiff", width=16, height=16, count=1,
+                               dtype="float32", compress="LERC_DEFLATE", MAX_Z_ERROR=0.001,
+                               transform=rasterio.transform.from_origin(0, 16, 1, 1)) as d:
+                d.write(np.zeros((1, 16, 16), "float32"))
+            with rasterio.open("/tmp/lerc_test.tif") as s:
+                _LERC["ok"] = s.tags(ns="IMAGE_STRUCTURE").get("COMPRESSION", "").upper().startswith("LERC")
+        except Exception:
+            _LERC["ok"] = False
+    return _LERC["ok"]
+
 def write_index(ortho, dst, num_den, bands, min_den, title, stem, vrange, digits=None):
     """Index GeoTIFF; pixels with a too-small denominator become nodata. Preview uses a FIXED scale.
-    digits: round values (e.g. 3 = 0.001 steps) so the file compresses much better."""
+    digits: keep values to this precision (3 = within 0.0005). Stored with LERC compression, which keeps
+    normal float values and makes the file about 3x smaller; without LERC the values are rounded instead."""
+    lerc = digits is not None and lerc_ok()
     with rasterio.open(ortho) as s:
         prof = s.profile.copy()
-        for k in ["photometric", "alpha", "blockxsize", "blockysize", "interleave"]:
+        for k in ["photometric", "alpha", "blockxsize", "blockysize", "interleave", "compress", "predictor"]:
             prof.pop(k, None)
-        prof.update(count=1, dtype="float32", nodata=-9999.0, compress="deflate", predictor=3,
-                    tiled=True, blockxsize=512, blockysize=512, BIGTIFF="IF_SAFER")
+        prof.update(count=1, dtype="float32", nodata=-9999.0, tiled=True, blockxsize=512, blockysize=512,
+                    BIGTIFF="IF_SAFER", **({"compress": "LERC_DEFLATE", "MAX_Z_ERROR": 0.5 * 10 ** -digits} if lerc
+                                           else {"compress": "deflate", "predictor": 3}))
         with rasterio.open(dst, "w", **prof) as d:
             for w in iter_windows(s.width, s.height):
                 arr = {k: s.read(i, window=w).astype("float32") for k, i in bands.items()}
@@ -1032,10 +1050,12 @@ def write_index(ortho, dst, num_den, bands, min_den, title, stem, vrange, digits
                 good = ok & np.isfinite(num) & np.isfinite(den) & (den > min_den)
                 v = np.full(num.shape, -9999.0, "float32")
                 v[good] = np.clip(num[good] / den[good], -1, 1)
-                if digits is not None:
+                if digits is not None and not lerc:
                     v[good] = np.round(v[good], digits)
                 d.write(v, 1, window=w)
-            d.update_tags(INDEX=title, **({"PRECISION": f"rounded to {digits} decimals"} if digits else {}))
+            d.update_tags(INDEX=title, **({"PRECISION": f"{digits} decimals (max error {0.5 * 10 ** -digits:g}"
+                                                        + (", LERC compression)" if lerc else ", rounded)")}
+                                          if digits else {}))
     a, mk, _ = read_preview(dst, [1], Resampling.nearest)
     v = a[0]; valid = mk & (v > -9998)
     if not valid.any():
@@ -1112,8 +1132,16 @@ def save_to_drive():
     """Colab: copy the results folder to MyDrive/UAV_Mapper (Colab deletes /content on disconnect)."""
     if not (ON_COLAB and SAVE_TO_DRIVE and os.path.isdir("/content/drive/MyDrive")):
         return False
+    def copy_if_changed(src, dst, *, follow_symlinks=True):      # files already in Drive are not copied again
+        try:
+            if os.path.getsize(src) == os.path.getsize(dst) and os.path.getmtime(src) <= os.path.getmtime(dst):
+                return dst
+        except OSError:
+            pass
+        return shutil.copy2(src, dst)
     try:
-        shutil.copytree(WORK, f"/content/drive/MyDrive/UAV_Mapper/{PROJECT_NAME}", dirs_exist_ok=True)
+        shutil.copytree(WORK, f"/content/drive/MyDrive/UAV_Mapper/{PROJECT_NAME}", dirs_exist_ok=True,
+                        copy_function=copy_if_changed)
         return True
     except Exception as e:
         step(f"   Could not copy results to Google Drive: {str(e)[:100]}")
@@ -1299,6 +1327,12 @@ def postprocess(kind, OUT, items, run):
         add(f"{dem.upper()} outliers", "PASS" if holes <= 10 and spikes <= 10 else "WARN",
             f"lowest point {holes:.1f} m below the 1st percentile, highest {spikes:.1f} m above the 99th"
             + ("; often water, edges or sky: mask them" if holes > 10 or spikes > 10 else ""))
+    low = [d_ for d_, st_ in dem_stats.items() if st_["median"] < -5]
+    if low and not geoid and href != "ellipsoid":
+        add("Height reference", "WARN",
+            f"{low[0].upper()} median height is {dem_stats[low[0]]['median']} m, below sea level: the drone's recorded "
+            "altitude is not the true elevation here. Height differences inside the map (buildings, trees) are fine; "
+            "use GCPs or RTK for real elevations")
     overall = "FAIL" if any(c["status"] == "FAIL" for c in checks) else (
         "PASS WITH WARNINGS" if any(c["status"] == "WARN" for c in checks) else "PASS")
     summary.update(qa_overall=overall, qa_checks=checks, dem_stats=dem_stats,
@@ -1674,5 +1708,12 @@ for dp, _, files in sorted(os.walk(WORK)):
 if ON_COLAB and SAVE_TO_DRIVE:
     step("   Copying results to Google Drive...")
     if save_to_drive():
-        step(f"   Copied to Google Drive: MyDrive/UAV_Mapper/{PROJECT_NAME}")
-        save_to_drive()                                   # once more so the Drive log has this last line
+        step("   Waiting until Google Drive has saved every file (large results can take several minutes)...")
+        save_to_drive()                                   # once more so the Drive log has the last lines
+        try:
+            from google.colab import drive
+            drive.flush_and_unmount()                     # returns only when every file is uploaded
+            step(f"   ✓ Saved to Google Drive: MyDrive/UAV_Mapper/{PROJECT_NAME}. You can close this tab now.")
+        except Exception as e:
+            step(f"   Could not confirm the Google Drive upload ({str(e)[:80]}). Check MyDrive/UAV_Mapper/"
+                 f"{PROJECT_NAME} before closing this tab.")

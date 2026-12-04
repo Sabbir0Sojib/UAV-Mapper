@@ -8,8 +8,8 @@ authors:
     orcid: "https://orcid.org/0009-0001-9474-9287"
     affiliation: "Department of Geography and Environment, Pabna University of Science and Technology, Bangladesh"
 license: MIT
-version: "2.1.0"
-date-released: "2026-11-30"
+version: "2.2.0"
+date-released: "2026-12-04"
 repository-code: "https://github.com/Sabbir0Sojib/UAV-Mapper"
 keywords:
   - photogrammetry

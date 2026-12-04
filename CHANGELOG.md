@@ -1,6 +1,15 @@
 # Changelog
 
-## Unreleased
+## 2.2.0 (2026-12-04)
+
+First complete runs on Google Colab (53 images) and with this version on Kaggle (188 images).
+
+**Added**
+- QA warning when heights are below sea level (the drone's altitude is not true elevation)
+
+**Changed**
+- `vari.tif` about 3 times smaller (LERC compression, same 0.001 precision)
+- Colab: waits until Google Drive has saved every file, then says the tab can be closed; files already in Drive are not copied again
 
 **Fixed**
 - Single-file Drive links (e.g. a zip) failed with gdown 6 ("unexpected keyword argument 'fuzzy'"); the file ID is now read from the link
