@@ -12,7 +12,7 @@ Open a **Bug report** issue and attach `pipeline_log.txt`. Remove private Drive 
 ## Code changes
 
 1. Edit `kaggle_odm_pipeline.py` (the single source of truth).
-2. Run `python tools/build_notebook.py` (updates `colab_uav_mapper.py` and both notebooks).
+2. Run `python tools/build_notebook.py` (updates `colab_uav_mapper.py` and the three notebooks).
 3. Test on Kaggle (and Colab if possible) with GPU on, first with `CHECK_ONLY = True`.
 4. Open a pull request with the relevant log lines.
 

@@ -4,6 +4,7 @@
   <p>Drone photos to orthomosaics, elevation models and QA reports, free on Kaggle and Google Colab</p>
   <p>
     <a href="https://www.kaggle.com/kernels/welcome?src=https://github.com/Sabbir0Sojib/UAV-Mapper/blob/main/notebook/uav_mapper_kaggle.ipynb"><img src="https://img.shields.io/badge/Open%20in-Kaggle-20BEFF?logo=kaggle&logoColor=white" alt="Open in Kaggle"></a>
+    <a href="https://www.kaggle.com/kernels/welcome?src=https://github.com/Sabbir0Sojib/UAV-Mapper/blob/main/notebook/uav_mapper_kaggle_multispectral.ipynb"><img src="https://img.shields.io/badge/Open%20in-Kaggle%20Multispectral-20BEFF?logo=kaggle&logoColor=white" alt="Open in Kaggle Multispectral"></a>
     <a href="https://colab.research.google.com/github/Sabbir0Sojib/UAV-Mapper/blob/main/notebook/uav_mapper_colab.ipynb"><img src="https://img.shields.io/badge/Open%20in-Colab-F9AB00?logo=googlecolab&logoColor=white" alt="Open in Colab"></a>
   </p>
   <img src=".github/assets/platforms.svg" alt="Kaggle, Google Colab"><img src="https://skillicons.dev/icons?i=py,c,bash,linux,ubuntu,opencv" alt="Python, C, Bash, Linux, Ubuntu, OpenCV">
@@ -32,6 +33,10 @@ Runs [OpenDroneMap](https://github.com/OpenDroneMap/ODM) inside a single noteboo
 3. **Settings:** Accelerator **GPU T4 x2**, Internet **On**.
 4. Paste your link into `DRIVE_LINK`.
 5. **Save Version → Save & Run All**. Results appear in the **Output** tab.
+
+### Multispectral (Kaggle)
+
+Click **Open in Kaggle Multispectral** above: the same notebook with `MODE = "multispectral"` already set. Follow the Kaggle steps and keep all band files (`_MS_G`, `_MS_R`, `_MS_RE`, `_MS_NIR`) with their original names. Free Colab has too little memory for most multispectral surveys.
 
 ### Google Colab
 
@@ -119,7 +124,7 @@ Failed runs print a **WHY IT STOPPED** line. [Open an issue](../../issues/new/ch
 
 ## Contributing
 
-Edit `kaggle_odm_pipeline.py` only, then rebuild the Colab file and both notebooks:
+Edit `kaggle_odm_pipeline.py` only, then rebuild the Colab file and the three notebooks:
 
 ```bash
 python tools/build_notebook.py

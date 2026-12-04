@@ -12,7 +12,8 @@ Planned release: public GitHub repo, MIT license, NOTICE crediting OpenDroneMap 
 CITATION.cff + Zenodo DOI.
 
 The notebook cell is stored in this repository as `kaggle_odm_pipeline.py` (single source of truth).
-`colab_uav_mapper.py`, `notebook/uav_mapper_kaggle.ipynb` and `notebook/uav_mapper_colab.ipynb` are GENERATED from it: after every edit of the .py file run
+`colab_uav_mapper.py`, `notebook/uav_mapper_kaggle.ipynb`, `notebook/uav_mapper_colab.ipynb` and
+`notebook/uav_mapper_kaggle_multispectral.ipynb` (same code, MODE preset to "multispectral") are GENERATED from it: after every edit of the .py file run
 `python tools/build_notebook.py` and commit both files together.
 Public-repo files: README.md, LICENSE (MIT), NOTICE, CITATION.cff, CHANGELOG.md, CONTRIBUTING.md,
 .github/ISSUE_TEMPLATE/. Author: Md Sabbir Islam (ORCID 0009-0001-9474-9287, Geography and Environment, PUST);

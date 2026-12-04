@@ -5,10 +5,12 @@ The .py file is the single source of truth. After every change to it, run:
     python tools/build_notebook.py
 
 Each notebook has one short instruction cell and ONE code cell with the whole pipeline.
+The multispectral notebook is the Kaggle notebook with MODE already set to "multispectral".
 The code detects Kaggle or Colab by itself, so both notebooks contain the same code.
 """
 import json
 import pathlib
+import re
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SRC = ROOT / "kaggle_odm_pipeline.py"
@@ -48,8 +50,38 @@ Free Colab has about 12 GB RAM, so quality is lowered automatically. For large s
 Set `CHECK_ONLY = True` to test your input in about 5 minutes.
 """
 
+MS_INTRO = """# UAV Mapper: Multispectral (Kaggle)
+Multispectral drone photos (for example DJI Mavic 3 Multispectral) to a multispectral orthomosaic,
+NDVI, NDRE and GNDVI maps, DSM, DTM and QA report with OpenDroneMap.
+
+`MODE` is already set to `"multispectral"`: only the single-band images (`_MS_G`, `_MS_R`, `_MS_RE`, `_MS_NIR`)
+are processed. For RGB photos use the main UAV Mapper notebook.
+
+1. **Settings:** Accelerator **GPU T4 x2**, Internet **On**.
+2. Paste your Google Drive link into `DRIVE_LINK` below (shared as Anyone with the link).
+   Keep all band files of every photo, with their original names.
+3. **Save Version → Save & Run All**. You can close the browser.
+4. Results appear in the **Output** tab, in the `ms` folder.
+
+Multispectral support is new: please report your results. Set `CHECK_ONLY = True` to test your input first.
+"""
+
+
+def preset_mode(code, mode):
+    """The same pipeline code with MODE already set (no second copy of the code to maintain)."""
+    new, n = re.subn(r'^(MODE\s*=\s*)"auto"', rf'\1"{mode}"', code, count=1, flags=re.M)
+    if n != 1:
+        raise SystemExit('Could not find the line MODE = "auto" in kaggle_odm_pipeline.py')
+    return new
+
+
 KERNEL = {"display_name": "Python 3", "language": "python", "name": "python3"}
+KAGGLE_META = {
+    "kernelspec": KERNEL, "language_info": {"name": "python"},
+    "kaggle": {"accelerator": "nvidiaTeslaT4", "isGpuEnabled": True,
+               "isInternetEnabled": True, "language": "python", "sourceType": "notebook"}}
 TARGETS = {
+    "uav_mapper_kaggle_multispectral.ipynb": (MS_INTRO, KAGGLE_META),
     "uav_mapper_kaggle.ipynb": (KAGGLE_INTRO, {
         "kernelspec": KERNEL, "language_info": {"name": "python"},
         "kaggle": {"accelerator": "nvidiaTeslaT4", "isGpuEnabled": True,
@@ -77,7 +109,8 @@ def main():
             "cells": [
                 {"cell_type": "markdown", "metadata": {}, "source": cell_lines(intro)},
                 {"cell_type": "code", "execution_count": None, "metadata": {}, "outputs": [],
-                 "source": cell_lines(colab_code if "colab" in name else code)},
+                 "source": cell_lines(colab_code if "colab" in name else
+                                      preset_mode(code, "multispectral") if "multispectral" in name else code)},
             ],
             "metadata": meta,
             "nbformat": 4,

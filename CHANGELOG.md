@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+**Added**
+- **Open in Kaggle Multispectral** button: the Kaggle notebook with `MODE = "multispectral"` already set, generated from the same code
+
 ## 2.2.0 (2026-12-04)
 
 First complete runs on Google Colab (53 images) and with this version on Kaggle (188 images).
