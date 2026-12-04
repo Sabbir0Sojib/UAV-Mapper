@@ -1,0 +1,174 @@
+# CLAUDE.md – Free drone photogrammetry pipeline on Kaggle
+
+## 1. Project goal
+A single Kaggle notebook cell (Python) that turns drone photos into research-grade mapping
+products for free, for researchers without powerful computers (author is a researcher in Bangladesh).
+The user pastes a Google Drive link (folder of any size, zip/7z/rar/tar, single image, or a list of
+links; empty = attached Kaggle dataset), clicks "Save & Run All", and gets:
+orthomosaic, DSM, DTM (GeoTIFF), point cloud (LAZ), ODM report (PDF), sea-level DSM/DTM when RTK is
+detected, vegetation indices (NDVI/NDRE/GNDVI for multispectral, VARI for RGB), full-res JPG with
+world file, PNG/JPG previews, overview image, QA report, methods_draft.md, manifest.json.
+Planned release: public GitHub repo, MIT license, NOTICE crediting OpenDroneMap (AGPL-3.0),
+CITATION.cff + Zenodo DOI.
+
+The notebook cell is stored in this repository as `kaggle_odm_pipeline.py` (single source of truth).
+`colab_uav_mapper.py`, `notebook/uav_mapper_kaggle.ipynb` and `notebook/uav_mapper_colab.ipynb` are GENERATED from it: after every edit of the .py file run
+`python tools/build_notebook.py` and commit both files together.
+Public-repo files: README.md, LICENSE (MIT), NOTICE, CITATION.cff, CHANGELOG.md, CONTRIBUTING.md,
+.github/ISSUE_TEMPLATE/. LICENSE and CITATION.cff still contain [AUTHOR NAME] / [OWNER] placeholders
+(user will move the repo to their main GitHub account). README style (user's choice): short and clean, centered header (.github/assets/logo.svg, title,
+one-line tagline, Open in Kaggle/Colab shields badges, icon row = .github/assets/platforms.svg
+(Kaggle + Colab tiles drawn in skillicons style, Simple Icons CC0 paths; skillicons.dev has no Kaggle/Colab)
+immediately followed, with no whitespace, by the skillicons.dev row).
+Logo: flat, no container, NO green (user rejected gradient/"AI-looking" and green logos): three stacked
+isometric map layers (slate, light slate, orange top) with a white survey flight path, orange dot = drone, no em dashes, no long explanations. Project name: "UAV Mapper".
+
+## 2. Hard constraints (do not break)
+- MUST stay ONE notebook cell, runnable with "Save & Run All" (background mode).
+- Users are non-programmers: only the SETTINGS block should need editing; errors must be plain English.
+- The code cannot be tested by you: it only runs on Kaggle. The user tests and pastes logs back.
+  Make small, careful, well-explained changes. Never rewrite working parts without a reason.
+- Do NOT re-paste or rewrite the whole code in chat. Edit `kaggle_odm_pipeline.py` with small
+  targeted changes and explain them as "find this → replace with this".
+
+## 3. Kaggle environment (measured, not assumed)
+- 4 vCPU, ~31 GB RAM, optional 2x Tesla T4 (driver 580, CUDA 13.0), 12 h session limit,
+  ~30 GPU h/week, ~57 GB session disk (/tmp), 20 GB saved output (/kaggle/working).
+- Notebook runs as root inside a container.
+- NOT available: Docker, `mount` (permission denied), `unshare`/user namespaces.
+- KILLS THE SESSION (exit 137): any ptrace-based tool (proot, udocker). Never use them.
+- Available: chroot, mknod, gcc, internet (must be switched on), Python 3.13.
+
+## 4. Architecture and WHY each workaround exists (each was found by debugging a real failure)
+1. Input: gdown (upgraded; versions after April 2026 list Drive folders with >50 files via
+   /embeddedfolderview) with a fallback parser of that page. Parallel downloads, retries.
+   A `.download_complete` sentinel prevents processing a partial download after a rerun.
+2. Pre-flight: ignore non-images, hidden files, thumbnails, IGNORE_FOLDERS, GeoTIFF map files
+   (TIFF tags 33922/34735/33550 or >15000 px). Group by band count: 3 bands = RGB, 1 = multispectral,
+   other = unsupported. Reads DJI XMP (first + last 300 KB): GimbalPitchDegree, RtkFlag, BandName,
+   Irradiance. Oblique share >20% → --auto-boundary. Duplicate file names across flights get a
+   folder-hash prefix. Optional gcp_list.txt is auto-detected and used if its image names match.
+3. ODM without Docker: download image layers from the Docker Hub registry API (token refresh on 401,
+   sha256 verification of every layer), apply whiteouts (incl. opaque) safely inside the root,
+   extract with tar, run with `chroot`. GPU build pinned by digest
+   sha256:8d18013af663e2bf7f7a88cbcedb0c87f203a2c4747842ed323f5d90ff665ce7 (ODM 3.6.2, tested).
+   CPU build = tag 3.6.2.
+4. Inside the chroot:
+   - Static copies of some /proc files; mknod /dev/null, zero, random, urandom; /dev/shm dir.
+   - HOME=/root, USER, TMPDIR (PDAL failed with "No home directory found").
+   - GDAL_CACHEMAX=4096: rasterio's bundled GDAL SEGFAULTED when it computed the cache size
+     automatically (fixed value works; percentage values also crashed).
+   - exifread patch: `printable = str(values[0])` → guarded (newer DJI MakerNote has an empty field).
+   - Copy /etc/resolv.conf and /etc/hosts (ODM downloads its OpenPointClass model).
+   - CUDA needs LIVE /proc/self/maps (cuInit returned 304 without it). Solution: procfix.c,
+     an LD_PRELOAD library compiled at runtime, redirecting /proc/... opens to the real /proc via
+     fd 99 opened before chroot. A .pth file (zz_keep_proc_fd.pth) patches subprocess.Popen to pass
+     fd 99 to child processes. (sitecustomize.py did NOT work: Ubuntu's own one shadows it.)
+   - GPU: recreate /dev/nvidia* with mknod; copy driver libs ONLY from /usr/local/nvidia/lib64
+     (copies from cuda compat / Julia folders caused a libcuda version mismatch).
+5. Self-tests before processing: ODM starts, sub-processes see real /proc, cuInit OK, popsift OK.
+   EXIF check of every image with ODM's own reader (tab-separated bad list; >5% bad → job skipped).
+6. ODM run: process group + timer kill before the 12 h limit. Recovery:
+   OOM (exit 137 or markers) → retry from the failed stage with 2 jobs + --pc-tile + --auto-boundary,
+   then 1 job + lower --pc-quality (rerun from openmvs if the failure was later).
+   Multispectral: if camera+sun calibration fails → retry once with camera.
+7. Post-processing on the host: RTK fixed+float >50% → ellipsoidal heights → geoid correction
+   (EGM2008, fallback EGM96, N on a 17x17 grid, bilinear) with datum tags; otherwise heights are
+   labelled "as recorded by the drone (vertical datum not verified)". Full-res JPG capped at
+   250 MP. Indices with fixed colour scales; unstable denominators masked. QA (missing metric = WARN,
+   never a silent PASS). methods_draft.md with the run's real values. Manifest written after each job.
+
+## 5. Things a reviewer claimed that are WRONG (do not "fix" them)
+- `--pc-tile` IS a valid ODM option (docs.opendronemap.org/arguments/pc-tile).
+- ODM's --pc-filter default is already 2.5.
+- ANSI colour codes do not break the "Running X stage" regex (codes are outside the phrase).
+- Python zipfile already strips ".." and absolute paths; tar uses filter="data".
+- OOM was correctly detected in the real log (exit code 137 + "You ran out of memory!").
+
+## 6. Test results
+| Dataset | HW | Result |
+|---|---|---|
+| 53 img, DJI FC6310 4864x3648, no RTK | CPU | 76.7 min, 53/53 aligned, 0.67 px, 12.1 M pts |
+| same 53 | GPU | 38.8 min (OpenMVS 36.3→3.7 min), 0.58 px, 10.9 M pts, deeper water/edge holes |
+| 420 img, DJI M3M RGB 5280x3956, RTK-like (GPS res. 0.18 m) | GPU | ~2 h, 420/420, 0.82 px, 23.6 M pts, GSD 1.9 cm; two runs reproduced (CE90 0.267 vs 0.269 m) |
+| 209 img, FC6310 5472x3648 | GPU | OOM in OpenMVS (30/31 GB), "scene unbounded", 8 components (main 172). Fixed in v2 by retries + --auto-boundary: NOT yet re-tested |
+| same 209, **v2 code** | GPU | 2026-11-30: 39.0 min total (ODM 33.7), NO OOM this time, 193/209 aligned (92.3%), 0.66 px, GSD 0.52 cm, GNSS res. 1.26 m (CE90 1.98 / LE90 0.87). OpenSfM log: 4 reconstructions (177/12/2/2) but QA said "1 component" (stats.json under-reports) → fixed by reading the log. vari.tif 286 MB vs ortho 238 MB. OOM ladder still NOT exercised |
+| same 420 M3M, **v2 code** | GPU | 2026-11-29: 130.5 min total (ODM 122.6), 420/420, 0.82 px, 1 component, GSD 1.90 cm, GNSS res. 0.18 m, CE90 0.27 / LE90 0.23 m — identical to earlier runs. RtkFlag = 16 (single GPS) in all 420 → heights left "as recorded" (DSM median −26.9 m). QA: PASS WITH WARNINGS (DSM/DTM outliers only). vari.tif = 1.86 GB (larger than the 1.05 GB ortho) |
+Note: CE90/LE90 from ODM = residuals vs the drone's own GNSS, NOT independent accuracy.
+
+## 7. Status of v2 (current code)
+Tested earlier versions: RGB GPU path, folder download (213 files), map-file ignore, exifread fix.
+CONFIRMED on Kaggle with v2 (420-image M3M RGB run, GPU): digest-pinned download + sha256 checks,
+whiteout handling in the new unpacker, all self-tests, Drive folder containing a zip → extraction,
+EXIF check, stats.json key names (all metrics were found), RTK flag reading, geoid step correctly
+skipped for non-RTK, VARI, previews, overview, QA report, methods_draft, manifest.
+NOT yet tested on Kaggle: multispectral path (user HAS a DJI M3M MS dataset), camera+sun fallback,
+band-role detection, GCP auto-detect, OOM retry ladder, time guard, geoid correction (needs RTK data),
+CPU path in final form, 7z/rar/tar, Kaggle-dataset input.
+
+## 7b. Changes after the first v2 test (2026-11-30, NOT yet run on Kaggle)
+- New setting CHECK_ONLY: downloads, checks images, sets up ODM and runs the EXIF check, then skips
+  ODM processing (job recorded as skipped "CHECK_ONLY"). Used to test input types without GPU hours.
+- Step 1 now lists ignored file types and warns about PNG/HEIC/DNG/raw/video; the "No usable images"
+  error says what was found instead.
+- vari.tif values rounded to 0.001 (digits=3) so it compresses better (was 1.86 GB). NDVI/NDRE/GNDVI unchanged.
+  (Confirmed working in the 209 run; size gain is modest: vari ≈ 1.2× ortho size instead of 1.8×.)
+- QA "Single connected model" now also counts the "Reconstruction N: X images" lines in the ODM log
+  (RECON_PARTS), because stats.json reported 1 component when OpenSfM had 4. Not yet run on Kaggle.
+- RtkFlag 0 is now labelled "no RTK (flag 0)" instead of "no position" (photos do have GPS).
+- Single-file Drive links: 3 download tries; plain-English error about Google's daily download limit.
+- explain_failure(): when ODM fails, a "WHY IT STOPPED" line in plain English (time limit, disk full,
+  out of memory after retries, photos could not be connected, other) before the last 60 log lines.
+- QA "Images aligned" (<95%) and "Single connected model" (>1 part) now suggest
+  EXTRA_ODM = "--min-num-features 20000 --matcher-neighbors 16" (an experiment, not yet verified).
+- 209-image report: the separate 12-image part appears as a raised block (3-5 m) in the bottom-right
+  of DSM/DTM; median only 363 reconstructed features per image (uniform crop field).
+
+## 7c. v2.1: Google Colab support (2026-11-30, NOT yet run on Colab or Kaggle)
+- Platform detection: ON_KAGGLE (/kaggle/working), ON_COLAB (COLAB_RELEASE_TAG or /content/sample_data).
+  WORK = /kaggle/working/<project> | /content/<project> | ~/<project>. Kaggle behaviour must stay identical.
+- Colab: Drive mounted at start when SAVE_TO_DRIVE; results copied to MyDrive/UAV_Mapper/<project>
+  after each job and at the end (save_to_drive). DRIVE_LINK may be a local path ("/content/drive/...");
+  a string starting with "/" is one path (spaces allowed); copy_local() copies photos/GCP/archives.
+- GPU libs: first of /usr/local/nvidia/lib64 (Kaggle), /usr/lib64-nvidia (Colab), else ldconfig -p
+  (excluding compat). On Kaggle this is the same folder as before.
+- RAM < 24 GB (free Colab ~12 GB): QUALITY auto = balanced (<=80 images) / fast; full JPG capped 120 MP.
+- UNKNOWN on Colab: whether chroot and mknod are permitted in its container. The self-tests
+  (odm_starts, cuda) will show it on the first run.
+- Messages no longer mention Kaggle-only limits when not on Kaggle; methods_draft names the platform.
+
+## 7d. Final local check (2026-11-30, run outside Kaggle with synthetic data)
+- Steps 0-2 ran for real on a plain Linux machine with a local folder input (path with a space):
+  PANORAMA skipped, .png/.MRK reported, camera/GPS/size detected.
+- postprocess() ran on synthetic ODM-like outputs: previews, full JPG + world file, VARI (0.001 steps),
+  QA (4 parts from RECON_PARTS, hints), overview, methods_draft all OK.
+- BUG FOUND + FIXED: geoid download failed silently. pyproj's PROJ uses a built-in CA path
+  (/etc/pki/tls/certs/ca-bundle.crt) that does not exist on Ubuntu. geoid_grid() now calls
+  pyproj.network.set_ca_bundle_path(SSL_CERT_FILE / REQUESTS_CA_BUNDLE / CURL_CA_BUNDLE / certifi /
+  /etc/ssl/certs/ca-certificates.crt) and uses errcheck=True so failures are logged. Verified: EGM2008
+  N = -50.3 m for the test area, *_msl_egm2008.tif written with datum tags.
+- Multispectral postprocess verified on a synthetic float32 ortho with band descriptions
+  Green/Red/RedEdge/NIR + Alpha: false colour, NDVI/NDRE/GNDVI values exactly as expected.
+  STILL UNKNOWN: whether ODM's real MS orthophoto carries those band descriptions (if not, indices are
+  skipped with a "Band roles found" message; check on the first real MS run).
+- Low-RAM option choice and lower_opt verified. ODM itself, chroot, GPU and Colab were NOT run here.
+
+## 8. Planned test order
+1. 53-image zip, GPU (regression: expect ~0.58 px, ~39 min).
+2. Small M3M subset (~30 captures: 30 _D.JPG + 120 _MS_*.TIF), MODE="auto" → RGB + MS jobs.
+3. 209-image folder (OOM recovery + auto-boundary).
+Input-type checks with CHECK_ONLY = True: direct zip file link, 7z, rar, folder of loose JPGs,
+several links, attached Kaggle dataset.
+
+## 9. Open ideas / TODO (after tests pass)
+- Make the README beginner guide (Kaggle Internet/GPU toggles, sharing links, GCP format).
+- Optional filter to use only nadir photos for mapping.
+- GPU vs CPU comparison on medians/central area (not min values) for the paper.
+- Consider consistent --feature-type across CPU/GPU for comparability.
+
+## 10. How to work with me (the user)
+- I am a researcher, not a software engineer; explain changes simply.
+- When I paste a Kaggle log, find the exact failing step first, then propose the smallest fix.
+- Give a short list of what changed and why after every edit.
+- Commit messages: very short, 2 to 5 words (e.g. "Fix geoid download"). GitHub shows them next to
+  every file and the user dislikes long ones. History was squashed to one "Initial release" commit.

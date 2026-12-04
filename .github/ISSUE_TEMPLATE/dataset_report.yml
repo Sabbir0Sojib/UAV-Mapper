@@ -1,0 +1,43 @@
+name: Dataset report
+description: Share results from your own dataset (successful runs help too)
+labels: [dataset-report]
+body:
+  - type: input
+    id: drone
+    attributes:
+      label: Drone / camera
+      placeholder: "e.g. DJI Mavic 3 Multispectral"
+    validations:
+      required: true
+  - type: input
+    id: images
+    attributes:
+      label: Number of photos and image type
+      placeholder: "e.g. 150 RGB + 600 multispectral band images"
+    validations:
+      required: true
+  - type: checkboxes
+    id: extras
+    attributes:
+      label: Data features
+      options:
+        - label: RTK
+        - label: Ground control points (gcp_list.txt)
+        - label: Oblique (tilted) photos
+  - type: input
+    id: time
+    attributes:
+      label: Processing time and accelerator
+      placeholder: "e.g. 2 h 10 min, GPU T4 x2"
+  - type: textarea
+    id: qa
+    attributes:
+      label: QA report
+      description: Paste `qa_report.md`.
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes
+      description: Anything unusual in the results (holes, steps in the DSM, colour problems)?

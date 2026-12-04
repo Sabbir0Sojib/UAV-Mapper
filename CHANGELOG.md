@@ -1,0 +1,40 @@
+# Changelog
+
+## 2.1.0 (2026-11-30)
+
+**Added**
+- Google Colab support (beta): automatic platform detection, Drive folder paths as input, results copied to MyDrive/UAV_Mapper
+- Colab notebook and Open in Kaggle / Open in Colab buttons
+- Lighter automatic quality on machines with less than 24 GB RAM
+
+**Changed**
+- NVIDIA driver libraries are found on Kaggle, Colab and other Linux machines
+- New logo
+
+**Fixed**
+- Sea-level DSM/DTM for RTK data: the geoid model could not be downloaded on Ubuntu (Kaggle, Colab) because of a certificate path; errors are now shown instead of skipped silently
+- Unsupported files (PNG, HEIC, video) in a Drive folder path are now reported
+- Colab: the Google Drive copy now includes the complete log
+
+## 2.0.0 (2026-11-30)
+
+**Added**
+- Multispectral processing with NDVI, NDRE and GNDVI (beta)
+- RGB and multispectral jobs from one input
+- `CHECK_ONLY` mode
+- zip, 7z, rar, tar, multiple links and Kaggle dataset input
+- Automatic `gcp_list.txt` detection
+- RTK detection and sea-level heights (EGM2008)
+- Out-of-memory recovery and 12 h time guard
+- QA report, Methods draft, previews and manifest
+- Plain-English failure messages
+- Importable Kaggle notebook
+
+**Changed**
+- OpenDroneMap GPU build pinned by digest, layers verified by SHA-256
+- QA detects split models from the OpenDroneMap log
+- Smaller `vari.tif`
+
+## 1.0.0
+
+- RGB processing on Kaggle CPU and GPU without Docker

@@ -1,0 +1,45 @@
+name: Bug report
+description: Something failed or the results look wrong
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Please **remove private Google Drive links** before posting.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: "\"WHY IT STOPPED\" line or error message"
+      description: Copy it from the log, if there is one.
+      render: text
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: Attach `pipeline_log.txt` from the output folder (drag and drop), or paste the last 100 lines.
+    validations:
+      required: true
+  - type: dropdown
+    id: hardware
+    attributes:
+      label: Accelerator
+      options: ["GPU T4 x2", "GPU P100", "CPU only"]
+    validations:
+      required: true
+  - type: input
+    id: drone
+    attributes:
+      label: Drone / camera and number of photos
+      placeholder: "e.g. DJI Mavic 3M, 420 RGB photos"
+  - type: dropdown
+    id: input
+    attributes:
+      label: Input type
+      options: ["Drive folder", "zip", "7z", "rar", "tar", "Several links", "Kaggle dataset"]

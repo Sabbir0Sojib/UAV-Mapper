@@ -1,0 +1,17 @@
+Third-party software
+
+This repository contains only the notebook code (MIT, see LICENSE). The following
+software is downloaded at run time, is not included here, and keeps its own license.
+
+OpenDroneMap 3.6.2        AGPL-3.0       https://github.com/OpenDroneMap/ODM
+  Official Docker image opendronemap/odm, verified by SHA-256. It bundles OpenSfM,
+  OpenMVS, PDAL, GDAL, MVS-Texturing and PopSift under their own licenses.
+
+gdown                     MIT            https://github.com/wkentaro/gdown
+rasterio                  BSD-3-Clause   https://github.com/rasterio/rasterio
+pyproj                    MIT            https://github.com/pyproj4/pyproj
+py7zr (7z archives only)  LGPL-2.1       https://github.com/miurahr/py7zr
+
+OpenDroneMap source code is not modified. Small run-time adjustments let it run on
+Kaggle (environment, GPU libraries, a /proc helper, an exifread guard for newer DJI
+metadata). They are documented in CLAUDE.md.
