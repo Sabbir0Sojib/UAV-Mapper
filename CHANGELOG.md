@@ -3,6 +3,7 @@
 ## Unreleased
 
 **Fixed**
+- Single-file Drive links (e.g. a zip) failed with gdown 6 ("unexpected keyword argument 'fuzzy'"); the file ID is now read from the link
 - Settings are checked at the start: a typo (e.g. `QUALITY = "medium"`) stops at once with a clear message; upper case is accepted
 - `PROJECT_NAME` with spaces or other characters is converted to a safe name
 - Running the notebook again in the same session no longer mixes old and new photos

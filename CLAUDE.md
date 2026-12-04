@@ -164,6 +164,10 @@ CPU path in final form, 7z/rar/tar, Kaggle-dataset input.
 - The download sentinel is removed when a job's raw photos are deleted (two-job runs); the Kaggle-dataset
   sentinel key now includes the names of the attached datasets.
 - subprocess output decoded with errors="replace" (sh, run_cmd, ODM log reader).
+- BUG FOUND on Colab (2026-12-04): single-file links failed, gdown 6.5.2 removed download(fuzzy=...).
+  Now the file ID is read with a regex (/d/ID or id=ID) and passed as gdown.download(id=...); tested that
+  gdown 6.5.2 and 5.2.0 both accept the call. Folder download (download(id=...), download_folder) unaffected.
+- First Kaggle run of the 7e code (188 img FC6310 folder, GPU): steps 0-3, self-tests, EXIF check OK.
 - Repo moved to the public account: README badges and CITATION repository-code point to
   github.com/Sabbir0Sojib/UAV-Mapper (branch main). Author details filled in LICENSE and CITATION.cff.
 

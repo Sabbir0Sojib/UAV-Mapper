@@ -401,9 +401,12 @@ else:
             else:
                 step(f"1) Downloading file {i}/{len(links)} from Google Drive...")
                 got, err = None, ""
+                # Read the file ID from the link ourselves: gdown 6 removed the old "fuzzy" option
+                m_id = re.search(r"/d/([A-Za-z0-9_-]{10,})", url) or re.search(r"[?&]id=([A-Za-z0-9_-]{10,})", url)
                 for attempt in range(3):
                     try:
-                        got = gdown.download(url, output=dest + "/", quiet=True, fuzzy=True)
+                        got = (gdown.download(id=m_id.group(1), output=dest + "/", quiet=True) if m_id
+                               else gdown.download(url, output=dest + "/", quiet=True))
                     except Exception as e:
                         err = str(e)[:200]
                     if got and os.path.exists(got):
