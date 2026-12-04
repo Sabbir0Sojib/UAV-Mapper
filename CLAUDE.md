@@ -188,5 +188,7 @@ several links, attached Kaggle dataset.
 - I am a researcher, not a software engineer; explain changes simply.
 - When I paste a Kaggle log, find the exact failing step first, then propose the smallest fix.
 - Give a short list of what changed and why after every edit.
+- Commit author must be the user (GitHub Contributors list): before committing run
+  git config user.name "Md Sabbir Islam" && git config user.email "50649622+Sabbir0Sojib@users.noreply.github.com"
 - Commit messages: very short, 2 to 5 words (e.g. "Fix geoid download"). GitHub shows them next to
   every file and the user dislikes long ones. History was squashed to one "Initial release" commit.
