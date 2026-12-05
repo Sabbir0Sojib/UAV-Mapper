@@ -70,28 +70,65 @@ def test_generated_files_match_the_source(tmp_path):
             f"{rel} is out of date: run  python tools/build_notebook.py  and commit the result"
 
 
+def parse_links():
+    g = {"re": re}
+    exec(re.search(r"^def parse_links\(.*?(?=^\S)", SRC, re.S | re.M).group(0), g)
+    return g["parse_links"]
+
+
 def test_notebooks_have_link_box_and_one_program_cell():
     """STEP 1 cell = only the Drive link; STEP 2 cell = the whole pipeline, which uses that link."""
     start, end = "# ============================ SETTINGS ============================", "# " + "=" * 66 + "\n"
+    read = parse_links()
     for rel in GENERATED[1:]:
         nb = json.loads((ROOT / rel).read_text(encoding="utf-8"))
         code = [c for c in nb["cells"] if c["cell_type"] == "code"]
         assert len(code) == 2, f"{rel} must have a STEP 1 link cell and ONE program cell"
         step1, step2 = ("".join(c["source"]) for c in code)
+        colab = "colab" in rel
         assert [l for l in step1.splitlines() if not l.startswith("#")] == \
-            ['DRIVE_LINK = ""' + ('  # @param {type:"string"}' if "colab" in rel else "")], rel
+            (['DRIVE_LINK = ""  # @param {type:"string"}'] if colab else ['DRIVE_LINK = """', '', '"""']), rel
         assert setting("MODE", step2) == ("multispectral" if "multispectral" in rel else "auto"), rel
         assert len(step2) > 0.9 * len(SRC), f"{rel}: STEP 2 must contain the whole pipeline"
-        # running STEP 1 then STEP 2 keeps the link; STEP 2 alone still works (empty link)
         i = step2.index(start)
         settings = step2[i:step2.index(end, i + len(start))]
+        # what people paste into STEP 1 (Kaggle: also on the wrong line, with quotes, or several links)
+        link = "https://drive.google.com/drive/folders/AbC123?usp=sharing"
+        pasted = [step1.replace('DRIVE_LINK = ""', f'DRIVE_LINK = "{link}"', 1)] if colab else [
+            step1.replace('"""\n\n"""', f'"""\n{link}\n"""', 1),
+            step1.replace('"""\n\n"""', f'"""\n"{link}"\n"""', 1),
+            step1.replace('"""\n\n"""', f'"""\n  “{link}”  \n"""', 1),
+            step1.replace('DRIVE_LINK = """', f'DRIVE_LINK = """{link}', 1),
+            step1.replace('"""\n\n"""', f'"""\n\n{link}"""', 1)]
+        for cell in pasted:
+            g = {}
+            exec(cell, g)
+            exec(settings, g)
+            assert read(g["DRIVE_LINK"]) == [link], (rel, cell)
         g = {}
-        exec(step1.replace('DRIVE_LINK = ""', 'DRIVE_LINK = "https://drive.google.com/x"', 1), g)
+        exec(step1, g)
         exec(settings, g)
-        assert g["DRIVE_LINK"] == "https://drive.google.com/x", rel
+        assert read(g["DRIVE_LINK"]) == [], rel          # nothing pasted = attached Kaggle dataset
         g = {}
         exec(settings, g)
-        assert g["DRIVE_LINK"] == "", rel
+        assert g["DRIVE_LINK"] == "", rel                # STEP 2 alone still works
+
+
+def test_link_reading_forgives_mistakes():
+    read = parse_links()
+    a = "https://drive.google.com/drive/folders/1AbC_d-9?usp=drive_link"
+    b = "https://drive.google.com/file/d/1XyZ/view?usp=sharing"
+    assert read("") == [] and read("\n  \n") == []
+    assert read(a) == [a]
+    assert read(f'"{a}"') == read(f"'{a}'") == read(f"“{a}”") == read(f"‘{a}’") == read(f"<{a}>") == [a]
+    assert read(f"{a}, {b}") == read(f"{a}\n{b}") == read(f"{a} {b}") == read(f'"{a}","{b}"') == [a, b]
+    assert read([a, b]) == [a, b]                       # the old list form still works
+    assert read(f"Here is my link: {a}.") == [a]
+    assert read(a.replace("https://", "")) == [a]
+    assert read("/content/drive/MyDrive/my flight 1") == ["/content/drive/MyDrive/my flight 1"]
+    assert read('\n"/content/drive/MyDrive/my flight 1"\n') == ["/content/drive/MyDrive/my flight 1"]
+    with pytest.raises(RuntimeError, match="does not contain a Google Drive link"):
+        read("my photos")
 
 
 def test_version_numbers_agree():

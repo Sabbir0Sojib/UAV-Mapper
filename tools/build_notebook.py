@@ -32,7 +32,8 @@ KAGGLE_INTRO = """# UAV Mapper (Kaggle)
 Drone photos to orthomosaic, DSM, DTM, point cloud and QA report with OpenDroneMap.
 
 1. **Settings:** Accelerator **GPU T4 x2**, Internet **On**.
-2. **STEP 1:** paste your Google Drive link into the first code cell below (shared as Anyone with the link).
+2. **STEP 1:** paste your Google Drive link on the empty line of the first code cell below (no quotes needed;
+   share it as Anyone with the link).
 3. **Save Version → Save & Run All**. You can close the browser.
 4. Results appear in the **Output** tab.
 
@@ -62,8 +63,8 @@ NDVI, NDRE and GNDVI maps, DSM, DTM and QA report with OpenDroneMap.
 are processed. For RGB photos use the main UAV Mapper notebook.
 
 1. **Settings:** Accelerator **GPU T4 x2**, Internet **On**.
-2. **STEP 1:** paste your Google Drive link into the first code cell below (shared as Anyone with the link).
-   Keep all band files of every photo, with their original names.
+2. **STEP 1:** paste your Google Drive link on the empty line of the first code cell below (no quotes needed;
+   share it as Anyone with the link). Keep all band files of every photo, with their original names.
 3. **Save Version → Save & Run All**. You can close the browser.
 4. Results appear in the **Output** tab, in the `ms` folder.
 
@@ -71,12 +72,13 @@ STEP 2 is the program itself: nothing needs to be changed there. To test your li
 `CHECK_ONLY = True` in its SETTINGS block. Please report your multispectral results.
 """
 
-KAGGLE_STEP1 = """# ══════════ STEP 1: PASTE YOUR GOOGLE DRIVE LINK BETWEEN THE QUOTES ══════════
-# A folder, a zip / 7z / rar / tar file, or several links separated by commas.
-# Share it as "Anyone with the link". Leave "" to use an attached Kaggle dataset.
-# Then click Save Version → Save & Run All. Nothing else needs to be changed.
-DRIVE_LINK = ""
+KAGGLE_STEP1 = '''# ══════════ STEP 1: PASTE YOUR GOOGLE DRIVE LINK ON THE EMPTY LINE BELOW ══════════
+DRIVE_LINK = """
+
 """
+# A folder, a zip / 7z / rar / tar file, or several links (one per line). Share it as "Anyone with the link".
+# Nothing pasted = use an attached Kaggle dataset. Then click Save Version → Save & Run All.
+'''
 
 COLAB_STEP1 = """# @title STEP 1: paste your Google Drive link, then Runtime → Run all
 # @markdown A folder or zip / 7z / rar / tar link shared as "Anyone with the link", several links separated by commas,

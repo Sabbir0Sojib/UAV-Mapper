@@ -364,13 +364,30 @@ def download_drive_folder(url, dest):
         step(f"   WARNING: {failed} file(s) could not be downloaded and were skipped.")
     return len(todo) - failed
 
-if isinstance(DRIVE_LINK, (list, tuple)):
-    links = list(DRIVE_LINK)
-elif str(DRIVE_LINK).strip().startswith("/"):
-    links = [str(DRIVE_LINK).strip()]                  # a local folder path may contain spaces
-else:
-    links = re.split(r"[\s,]+", str(DRIVE_LINK).strip())
-links = [l for l in links if l]
+def parse_links(value):
+    """Links in DRIVE_LINK. Forgiving: quotes (also curly ones), commas, new lines and extra words are ignored."""
+    text = "\n".join(map(str, value)) if isinstance(value, (list, tuple)) else str(value)
+    links, other = [], []
+    for line in text.splitlines():
+        line = line.strip().strip("\"'“”‘’`<>").strip()
+        if line.startswith("/") and "://" not in line:
+            links.append(line)                         # a folder path (Colab); it may contain spaces
+            continue
+        for tok in re.split(r"[\s,\"'“”‘’`<>]+", line):
+            tok = tok.rstrip(".;:)]")
+            m = re.search(r"https?://\S+", tok)
+            if m:
+                links.append(m.group(0))
+            elif re.match(r"(drive|docs)\.google\.com/", tok):
+                links.append("https://" + tok)
+            elif tok:
+                other.append(tok)
+    if other and not links:
+        raise RuntimeError(f'DRIVE_LINK does not contain a Google Drive link (it has: "{" ".join(other)[:80]}"). '
+                           "In Google Drive click Share → Copy link and paste it; it starts with https://drive.google.com/")
+    return links
+
+links = parse_links(DRIVE_LINK)
 SENTINEL = f"{IMG_DIR}/.download_complete"
 link_key = hashlib.sha256(json.dumps(links or ["kaggle-input"] + (sorted(os.listdir("/kaggle/input"))
                           if os.path.isdir("/kaggle/input") else [])).encode()).hexdigest()

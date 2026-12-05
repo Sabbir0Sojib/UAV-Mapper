@@ -223,12 +223,16 @@ geoid correction (needs RTK data), CPU path in final form, 7z/rar/tar, Kaggle-da
   job"): keep those headings. Remaining ResourceWarnings (open(...).write pattern) are harmless; CI runs without -W error.
 
 ## 7i. STEP 1 link box (2026-12-05, user request, tested locally only, NOT yet run on Kaggle or Colab)
-- Generated notebooks = intro + STEP 1 cell (only `DRIVE_LINK = ""`; Colab: `# @param {type:"string"}` text box,
-  cellView "form") + STEP 2 cell (whole pipeline; Colab: hidden form with a title). kaggle_odm_pipeline.py and
+- Generated notebooks = intro + STEP 1 cell (Kaggle: `DRIVE_LINK = """` + EMPTY LINE + `"""`, so users paste with no quotes
+  to get wrong (user request); Colab: `DRIVE_LINK = ""  # @param {type:"string"}` text box, cellView "form") + STEP 2 cell (whole pipeline; Colab: hidden form with a title). kaggle_odm_pipeline.py and
   colab_uav_mapper.py stay ONE cell with DRIVE_LINK in SETTINGS (people who paste the file by hand).
 - build_notebook.py link_from_step1(): in STEP 2 the line becomes `DRIVE_LINK = globals().get("DRIVE_LINK", "")`,
   so the STEP 1 value is used and STEP 2 alone still runs. The source line must stay exactly `DRIVE_LINK       = ""`.
-- "No input" errors say "DRIVE_LINK at the top of the notebook"; several links = commas (the code splits on commas/spaces).
+- "No input" errors say "DRIVE_LINK at the top of the notebook".
+- parse_links(DRIVE_LINK) replaced the old split: per line, a line starting with "/" = local path (spaces allowed); else
+  tokens split on whitespace/commas/quotes (" ' “ ” ‘ ’ ` < >), https?:// URLs kept (trailing .;:)] stripped),
+  drive/docs.google.com/... without scheme get https://, other words ignored; only words and no link = plain-English error.
+  A list/tuple still works. Tested with pytest (test_link_reading_forgives_mistakes).
 
 ## 8. Planned test order
 1. 53-image zip, GPU (regression: expect ~0.58 px, ~39 min).

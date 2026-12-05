@@ -31,7 +31,7 @@ Runs [OpenDroneMap](https://github.com/OpenDroneMap/ODM) inside a single noteboo
 1. Share your photos on Google Drive as **Anyone with the link**.
 2. Click **Open in Kaggle** above, or paste [`kaggle_odm_pipeline.py`](kaggle_odm_pipeline.py) into one Kaggle cell.
 3. **Settings:** Accelerator **GPU T4 x2**, Internet **On**.
-4. Paste your link between the quotes of `DRIVE_LINK = ""` at the top (the **STEP 1** box).
+4. Paste your link on the empty line of the **STEP 1** box at the top (no quotes needed).
 5. **Save Version → Save & Run All**. Results appear in the **Output** tab.
 
 ### Multispectral (Kaggle)
@@ -61,7 +61,7 @@ STEP 2 is the program: nothing needs to be changed there. Set `CHECK_ONLY = True
 
 | Setting | Default | Options |
 |---|---|---|
-| `DRIVE_LINK` | `""` | In the STEP 1 box: Drive link, several links separated by commas, Drive folder path (Colab), or empty for a Kaggle dataset |
+| `DRIVE_LINK` | `""` | In the STEP 1 box: Drive link, several links (one per line), Drive folder path (Colab), or empty for a Kaggle dataset |
 | `MODE` | `auto` | `rgb`, `multispectral` |
 | `QUALITY` | `auto` | `fast`, `balanced`, `high` |
 | `HEIGHT_REF` | `auto` | `ellipsoid`, `msl` |
