@@ -195,7 +195,8 @@ def file_kind(path):
 def extract_archive(path, dest, kind):
     os.makedirs(dest, exist_ok=True)
     if kind == "zip":
-        zipfile.ZipFile(path).extractall(dest)          # strips absolute paths and ".." itself
+        with zipfile.ZipFile(path) as z:
+            z.extractall(dest)                            # strips absolute paths and ".." itself
     elif kind == "tar":
         with tarfile.open(path) as t:
             try:
@@ -664,8 +665,10 @@ def apply_layer(layer):
             remove_in_root(os.path.join(ROOT, d, base[4:]))
     run_cmd(["tar", "-xf", layer, "-C", ROOT, "--no-same-owner", "--exclude=dev/*", "--exclude=.wh.*"])
 
-if not os.path.exists(f"{ROOT}/code/VERSION"):
+UNPACKED = f"{ROOT}/.uav_mapper_unpacked"                # written only after every layer is unpacked
+if not os.path.exists(UNPACKED):
     step(f"3) Downloading ODM ({'GPU' if GPU else 'CPU'} version, build: {ODM_BUILD})...")
+    shutil.rmtree(ROOT, ignore_errors=True)               # never reuse a half-unpacked ODM from a stopped run
     os.makedirs(LAY, exist_ok=True)
     try:
         digest, m = resolve_manifest(REF)
@@ -697,6 +700,7 @@ if not os.path.exists(f"{ROOT}/code/VERSION"):
     for lay in sorted(glob.glob(f"{LAY}/layer*.tar.gz")):
         apply_layer(lay)
     shutil.rmtree(LAY, ignore_errors=True)
+    open(UNPACKED, "w").write(str(digest))
 ROOT_REAL = os.path.realpath(ROOT)
 ODM_VERSION = open(f"{ROOT}/code/VERSION").read().strip()
 ODM_DIGEST = open(DIG).read()
@@ -829,7 +833,10 @@ int lstat(const char *p, struct stat *s) { const char *r = rel(p); int d = pfd()
 rc, build = run_cmd(["gcc", "-shared", "-fPIC", "-O2", "-o", f"{ROOT}/tmp/procfix.so", "/tmp/procfix.c", "-ldl"])
 if rc != 0:
     raise RuntimeError("procfix build failed:\n" + build)
-site = glob.glob(f"{ROOT}/code/venv/lib/python3*/site-packages")[0]
+sites = glob.glob(f"{ROOT}/code/venv/lib/python3*/site-packages")
+if not sites:
+    raise RuntimeError('This ODM build has an unexpected layout (no Python packages folder). Use ODM_BUILD = "tested".')
+site = sites[0]
 open(f"{site}/keep_proc_fd.py", "w").write('''
 import os, subprocess
 _orig = subprocess.Popen.__init__
@@ -945,12 +952,21 @@ def ortho_bands(path):
                 roles[role] = i
         return data, roles, s.dtypes[0]
 
+def valid_mask(s, **kw):
+    """True inside the map. GDAL uses an alpha band only in 8/16-bit gray+alpha or RGBA images, so for ODM's
+    multispectral orthophoto (4 float32 bands + float32 alpha) it calls every pixel valid: read the alpha band here."""
+    a = next((i for i in range(1, s.count + 1) if s.colorinterp[i - 1].name == "alpha"
+              or band_role(s.descriptions[i - 1]) == "alpha"), None)
+    if a is None or (s.count in (2, 4) and s.dtypes[a - 1] in ("uint8", "uint16")):
+        return s.dataset_mask(**kw) > 0                  # GDAL handles this case (e.g. RGB orthophoto)
+    return s.read(a, resampling=Resampling.nearest, **kw) > 0
+
 def read_preview(path, bands, resampling=Resampling.average):
     with rasterio.open(path) as s:
         sc = min(1.0, PREVIEW_PX / max(s.width, s.height))
         h, w = max(1, round(s.height * sc)), max(1, round(s.width * sc))
         a = s.read(bands, out_shape=(len(bands), h, w), resampling=resampling).astype("float32")
-        mk = s.dataset_mask(out_shape=(h, w)) > 0
+        mk = valid_mask(s, out_shape=(h, w))
         return a, mk, s.res[0] / sc
 
 def stretch_params(a, mk, dtype):
@@ -976,8 +992,9 @@ def full_res_jpg(path, bands, params, stem):
             band = s.read(b, out_shape=(h, w), resampling=Resampling.average)
             img[..., j] = band if s.dtypes[b - 1] == "uint8" else to_uint8(band, *params[j])
             del band
-        img[s.dataset_mask(out_shape=(h, w)) == 0] = 255
-        T = s.transform * s.transform.scale(s.width / w, s.height / h)
+        img[~valid_mask(s, out_shape=(h, w))] = 255
+        fx, fy, t = s.width / w, s.height / h, s.transform       # pixel size of the smaller JPG
+        T = rasterio.Affine(t.a * fx, t.b * fy, t.c, t.d * fx, t.e * fy, t.f)
         crs = s.crs
     Image.fromarray(img).save(f"{stem}.jpg", quality=90)
     if crs is not None:
@@ -1047,7 +1064,7 @@ def write_index(ortho, dst, num_den, bands, min_den, title, stem, vrange, digits
         with rasterio.open(dst, "w", **prof) as d:
             for w in iter_windows(s.width, s.height):
                 arr = {k: s.read(i, window=w).astype("float32") for k, i in bands.items()}
-                ok = s.dataset_mask(window=w) > 0
+                ok = valid_mask(s, window=w)
                 num, den = num_den(arr)
                 good = ok & np.isfinite(num) & np.isfinite(den) & (den > min_den)
                 v = np.full(num.shape, -9999.0, "float32")

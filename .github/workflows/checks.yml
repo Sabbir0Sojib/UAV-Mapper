@@ -1,0 +1,31 @@
+# Automatic checks on every push and pull request.
+# OpenDroneMap itself only runs on Kaggle or Colab; these checks cover everything else (see tests/).
+name: Checks
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install packages
+        run: pip install numpy rasterio pyproj scipy matplotlib pillow pyyaml pytest pyflakes
+
+      - name: Code check (pyflakes)
+        run: python -m pyflakes kaggle_odm_pipeline.py tools/build_notebook.py tests
+
+      - name: Tests
+        run: python -m pytest -q tests

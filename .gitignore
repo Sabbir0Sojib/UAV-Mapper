@@ -7,3 +7,4 @@ Thumbs.db
 my_survey/
 *.tif
 *.laz
+.pytest_cache/

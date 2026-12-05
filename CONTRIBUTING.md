@@ -13,8 +13,10 @@ Open a **Bug report** issue and attach `pipeline_log.txt`. Remove private Drive 
 
 1. Edit `kaggle_odm_pipeline.py` (the single source of truth).
 2. Run `python tools/build_notebook.py` (updates `colab_uav_mapper.py` and the three notebooks).
-3. Test on Kaggle (and Colab if possible) with GPU on, first with `CHECK_ONLY = True`.
-4. Open a pull request with the relevant log lines.
+3. Run the automatic checks: `pip install numpy rasterio pyproj scipy matplotlib pillow pyyaml pytest`, then
+   `python -m pytest tests`. GitHub runs them on every push (Actions tab).
+4. Test on Kaggle (and Colab if possible) with GPU on, first with `CHECK_ONLY = True`.
+5. Open a pull request with the relevant log lines.
 
 Rules:
 - The pipeline stays one notebook cell that works with Save & Run All.

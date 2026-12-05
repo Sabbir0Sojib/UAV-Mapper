@@ -6,12 +6,16 @@ First real multispectral run: DJI Mavic 3M, 421 captures (1684 band images), Kag
 
 **Added**
 - **Open in Kaggle Multispectral** button: the Kaggle notebook with `MODE = "multispectral"` already set, generated from the same code
+- Automatic checks on GitHub for every change: the output step is tested on synthetic RGB and multispectral data, and the notebooks, settings and version numbers are checked
 
 **Changed**
 - `ndvi.tif`, `ndre.tif`, `gndvi.tif` about 3 times smaller (LERC compression, 0.001 precision, like `vari.tif`); the Methods draft states the precision
 
 **Fixed**
 - Multispectral time estimate counted every band photo (4.3 h instead of about 2 h for 421 Mavic 3M captures), so a large multispectral job could be skipped as "does not fit in the remaining time"
+- Multispectral previews, overview and full-size JPG: the area outside the map was black and the colours were washed out, because OpenDroneMap's float transparency band was ignored. Index values were not affected
+- Full-size JPG world file: no longer uses a map-coordinate operation that newer library versions are removing
+- Running the notebook again after stopping it during the OpenDroneMap download no longer reuses a half-unpacked copy
 
 ## 2.2.0 (2026-12-04)
 

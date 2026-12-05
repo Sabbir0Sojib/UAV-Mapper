@@ -16,7 +16,7 @@ The notebook cell is stored in this repository as `kaggle_odm_pipeline.py` (sing
 `notebook/uav_mapper_kaggle_multispectral.ipynb` (same code, MODE preset to "multispectral") are GENERATED from it: after every edit of the .py file run
 `python tools/build_notebook.py` and commit both files together.
 Public-repo files: README.md, LICENSE (MIT), NOTICE, CITATION.cff, CHANGELOG.md, CONTRIBUTING.md,
-.github/ISSUE_TEMPLATE/. Author: Md Sabbir Islam (ORCID 0009-0001-9474-9287, Geography and Environment, PUST);
+.github/ISSUE_TEMPLATE/, tests/test_pipeline.py + .github/workflows/checks.yml (GitHub Actions: pyflakes + pytest on every push). Author: Md Sabbir Islam (ORCID 0009-0001-9474-9287, Geography and Environment, PUST);
 public repo github.com/Sabbir0Sojib/UAV-Mapper (default branch main). README style (user's choice): short and clean, centered header (.github/assets/logo.svg, title,
 one-line tagline, Open in Kaggle/Colab shields badges, icon row = .github/assets/platforms.svg
 (Kaggle + Colab tiles drawn in skillicons style, Simple Icons CC0 paths; skillicons.dev has no Kaggle/Colab)
@@ -201,6 +201,25 @@ geoid correction (needs RTK data), CPU path in final form, 7z/rar/tar, Kaggle-da
   methods_draft (MS) says indices are "stored with 3-decimal precision (maximum error 0.0005)".
 - Local check note: GDAL ignores a FLOAT32 alpha band in dataset_mask(); NDVI nodata outside the map comes from the
   denominator test (ODM writes 0 there). Synthetic MS orthos for tests must be 0 outside the map.
+
+## 7h. Code review + automatic checks (2026-12-05, tested locally only, NOT yet run on Kaggle)
+- BUG FIXED (seen in ODM 3.6.2 source): the MS orthophoto is 4 float32 bands + float32 alpha (gdalwarp -dstalpha),
+  no nodata. GDAL's mask uses an alpha band only for 2/4-band Byte/UInt16 images, so dataset_mask() said every
+  pixel was valid: MS previews/overview/full JPG had a black outside area and a washed-out stretch (2% percentile = 0).
+  New valid_mask(s, **kw) reads the alpha band itself (colorinterp alpha or description "Alpha") unless GDAL
+  already handles it; used in read_preview, full_res_jpg, write_index. RGB outputs byte-identical (checked);
+  NDVI/NDRE/GNDVI byte-identical (den = 0 outside already made them nodata).
+- full_res_jpg: world-file transform built with rasterio.Affine(a*fx, b*fy, c, d*fx, e*fy, f) instead of
+  `transform * transform.scale()` (affine 3 warns that `*` composition is deprecated). .jgw byte-identical.
+- ODM unpack: marker file ROOT/.uav_mapper_unpacked written after all layers; without it ROOT is deleted and
+  downloaded again (was: code/VERSION existed = reuse, even if a stopped run left a half-unpacked root).
+- zipfile closed with `with`; plain-English error if the ODM image has no venv site-packages.
+- tests/test_pipeline.py (pytest, ~30 s): default SETTINGS safe to publish (empty DRIVE_LINK, auto, CHECK_ONLY False),
+  generated files byte-identical to a fresh build, one code cell, MODE per notebook, versions agree (CITATION.cff,
+  CHANGELOG newest heading + date, manifest notebook_version, header), _choice, estimate_min, band_role, and
+  postprocess() on synthetic ODM-like RGB (LERC and rounded) and MS orthos (values, nodata, white outside, QA,
+  methods). Tests exec code between the section markers ("Helpers for outputs and verification" ... "4) Run each
+  job"): keep those headings. Remaining ResourceWarnings (open(...).write pattern) are harmless; CI runs without -W error.
 
 ## 8. Planned test order
 1. 53-image zip, GPU (regression: expect ~0.58 px, ~39 min).

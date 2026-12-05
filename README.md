@@ -125,10 +125,11 @@ Failed runs print a **WHY IT STOPPED** line. [Open an issue](../../issues/new/ch
 
 ## Contributing
 
-Edit `kaggle_odm_pipeline.py` only, then rebuild the Colab file and the three notebooks:
+Edit `kaggle_odm_pipeline.py` only, then rebuild the Colab file and the three notebooks and run the checks:
 
 ```bash
 python tools/build_notebook.py
+python -m pytest tests
 ```
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). Dataset reports, especially multispectral and RTK, are very welcome.
