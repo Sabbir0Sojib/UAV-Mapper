@@ -97,6 +97,7 @@ isometric map layers (slate, light slate, orange top) with a white survey flight
 | same 420 M3M, **v2 code** | GPU | 2026-11-29: 130.5 min total (ODM 122.6), 420/420, 0.82 px, 1 component, GSD 1.90 cm, GNSS res. 0.18 m, CE90 0.27 / LE90 0.23 m — identical to earlier runs. RtkFlag = 16 (single GPS) in all 420 → heights left "as recorded" (DSM median −26.9 m). QA: PASS WITH WARNINGS (DSM/DTM outliers only). vari.tif = 1.86 GB (larger than the 1.05 GB ortho) |
 | 188 img FC6310 4864x3648 (Drive folder), **v2.1 + 7e code** | Kaggle GPU | 2026-12-04: 67.7 min total (ODM 58.9, estimate 1.2 h), QUALITY auto = balanced (>80 img), 186/188 (98.9%), 0.54 px, 1 component, 34.6 M dense pts, GSD 1.75 cm, GNSS res. 4.31 m (CE90 8.71 / LE90 0.79), peak RAM 17/31 GB, OpenMVS used GPU (88%). QA: PASS WITH WARNINGS (DSM/DTM outliers; DSM min 37 m below p1 = pond). Heights 'as recorded' are NEGATIVE (DSM median -17.05 m): drone altitude reference, not a bug. vari.tif 1.80 GB vs ortho 1.15 GB (1.6x); output 3.5 GB. Kaggle now reports ~2.7 TB free disk |
 | same 53 (zip link), **v2.1 + 7e code** | **Colab** free T4, 2 CPU, 12 GB | 2026-12-04: FIRST COLAB RUN, all self-tests OK (chroot/mknod/CUDA work on Colab). 44.4 min total (ODM 37.5), QUALITY auto = balanced, 53/53, 0.59 px, 1 component, 10.9 M dense pts, GSD 2.64 cm, GNSS res. 6.45 m (CE90 10.87 / LE90 2.31), peak RAM 6/12 GB. QA: PASS WITH WARNINGS (DSM outliers only). Full JPG reduced to 60% (120 MP cap). vari.tif 468 MB vs ortho 285 MB (1.6x). Results copied to MyDrive |
+| 1684 band img = 421 captures x 4 (G/R/RE/NIR), DJI M3M MS 2592x1944, 17 GB zip (single-file link), **v2.2 MS notebook** | Kaggle GPU | 2026-12-05: FIRST REAL MULTISPECTRAL RUN. Download 3.6 min, extract to 7.2 min. 120.7 min total (ODM 104.1, estimate 4.3 h: too high, counts band images). ODM "Reconstruction will use 421 images from auto band"; 420/421 (99.8%), 0.77 px, 1 component, 21.0 M dense pts, GSD 3.18 cm, GNSS res. 0.66 m (CE90 0.80 / LE90 0.52), area 0.154 km2, peak RAM 14/31 GB, no memory retry. RtkFlag single GPS = 1684. camera+sun calibration worked (no fallback). NDVI/NDRE/GNDVI written = band roles found in the real ODM MS ortho. QA: PASS WITH WARNINGS (only Height reference: DSM median -26.65 m). Ortho 2.9 GB float32; ndvi/ndre/gndvi ~600 MB each (float32 deflate); full JPG false colour NIR-R-G 16944x14754 (98%, 250 MP cap); output 5.2 GB. ODM report's own ortho preview shows vegetation blue (ODM band rendering, not ours) |
 Note: CE90/LE90 from ODM = residuals vs the drone's own GNSS, NOT independent accuracy.
 
 ## 7. Status of v2 (current code)
@@ -105,9 +106,10 @@ CONFIRMED on Kaggle with v2 (420-image M3M RGB run, GPU): digest-pinned download
 whiteout handling in the new unpacker, all self-tests, Drive folder containing a zip → extraction,
 EXIF check, stats.json key names (all metrics were found), RTK flag reading, geoid step correctly
 skipped for non-RTK, VARI, previews, overview, QA report, methods_draft, manifest.
-NOT yet tested on Kaggle: multispectral path (user HAS a DJI M3M MS dataset), camera+sun fallback,
-band-role detection, GCP auto-detect, OOM retry ladder, time guard, geoid correction (needs RTK data),
-CPU path in final form, 7z/rar/tar, Kaggle-dataset input.
+CONFIRMED on Kaggle with v2.2 (2026-12-05, 421-capture M3M MS run): multispectral path, ODM band grouping,
+camera+sun calibration, band-role detection, NDVI/NDRE/GNDVI, false-colour JPG, 17 GB single-file zip link.
+NOT yet tested on Kaggle: camera+sun -> camera fallback, GCP auto-detect, OOM retry ladder, time guard,
+geoid correction (needs RTK data), CPU path in final form, 7z/rar/tar, Kaggle-dataset input.
 
 ## 7b. Changes after the first v2 test (2026-11-30, NOT yet run on Kaggle)
 - New setting CHECK_ONLY: downloads, checks images, sets up ODM and runs the EXIF check, then skips
@@ -151,8 +153,7 @@ CPU path in final form, 7z/rar/tar, Kaggle-dataset input.
   N = -50.3 m for the test area, *_msl_egm2008.tif written with datum tags.
 - Multispectral postprocess verified on a synthetic float32 ortho with band descriptions
   Green/Red/RedEdge/NIR + Alpha: false colour, NDVI/NDRE/GNDVI values exactly as expected.
-  STILL UNKNOWN: whether ODM's real MS orthophoto carries those band descriptions (if not, indices are
-  skipped with a "Band roles found" message; check on the first real MS run).
+  RESOLVED 2026-12-05: ODM's real MS orthophoto (M3M) carries the band descriptions; indices were written.
 - Low-RAM option choice and lower_opt verified. ODM itself, chroot, GPU and Colab were NOT run here.
 
 ## 7e. Code review fixes (2026-12-04, NOT yet run on Kaggle or Colab)
@@ -179,6 +180,7 @@ CPU path in final form, 7z/rar/tar, Kaggle-dataset input.
   lerc_ok() writes a 16x16 test file once; without LERC support the old rounding + deflate is used.
   NDVI/NDRE/GNDVI unchanged (still float32 deflate, not rounded).
 - QA "Height reference" WARN when a DEM median < -5 m and no geoid/ellipsoid reference (drone altitude).
+  CONFIRMED on Kaggle (2026-12-05 MS run: fired for DSM median -26.65 m, the only warning).
 - Colab end: save_to_drive() copies only new/changed files (size + mtime), then
   google.colab.drive.flush_and_unmount() blocks until Drive has every file, then "You can close this tab now".
   (Before: 1.1 GB "copied" in 6 s while Drive was still uploading in the background.)

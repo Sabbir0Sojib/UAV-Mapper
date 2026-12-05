@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+First real multispectral run: DJI Mavic 3M, 421 captures (1684 band images), Kaggle, 2 h 1 min.
+
 **Added**
 - **Open in Kaggle Multispectral** button: the Kaggle notebook with `MODE = "multispectral"` already set, generated from the same code
 

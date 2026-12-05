@@ -95,6 +95,7 @@ Free tier, Tesla T4.
 | Platform | Camera | Images | Time | Aligned | Reprojection | GSD |
 |---|---|---|---|---|---|---|
 | Kaggle | DJI Mavic 3M | 420 | 2 h 10 min | 100% | 0.82 px | 1.9 cm |
+| Kaggle | DJI Mavic 3M multispectral | 421 × 4 bands | 2 h 1 min | 99.8% | 0.77 px | 3.2 cm |
 | Kaggle | DJI Phantom 4 Pro | 209 | 39 min | 92% | 0.66 px | 0.5 cm |
 | Kaggle | DJI Phantom 4 Pro | 188 | 1 h 8 min | 99% | 0.54 px | 1.8 cm |
 | Kaggle | DJI Phantom 4 Pro | 53 | 39 min | 100% | 0.58 px | 2.6 cm |
@@ -107,7 +108,7 @@ Free tier, Tesla T4.
 - Water and uniform crops reconstruct poorly.
 - Kaggle allows 12 h per session and about 30 GPU hours per week.
 - Free Colab has about 12 GB RAM; quality is lowered automatically.
-- Multispectral support is in beta (not yet tested on real data).
+- Multispectral is tested on one DJI Mavic 3M survey so far. Other multispectral cameras are untested.
 
 ## Troubleshooting
 
