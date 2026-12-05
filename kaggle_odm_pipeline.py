@@ -4,7 +4,7 @@
 # ╚══════════════════════════════════════════════════════════════════════════╝
 # ============================ SETTINGS ============================
 # DRIVE_LINK: Google Drive link to a folder (any number of files), a zip / 7z / rar / tar file,
-#             or a single image. Several links: ["link1", "link2"]. Empty "" = attached Kaggle dataset.
+#             or a single image. Several links: "link1, link2". Empty "" = attached Kaggle dataset.
 #             Colab: a folder path in your mounted Drive also works, e.g. "/content/drive/MyDrive/flight1".
 #             Share as "Anyone with the link". A file named gcp_list.txt (ODM format) is used automatically.
 DRIVE_LINK       = ""
@@ -415,14 +415,15 @@ else:
                 step(f"   {os.path.basename(got)} ({os.path.getsize(got) / 1e6:.0f} MB, type: {file_kind(got)})")
     else:
         if not ON_KAGGLE:
-            raise RuntimeError("No input. Set DRIVE_LINK to a Google Drive link"
+            raise RuntimeError("No input. Paste a Google Drive link into DRIVE_LINK at the top of the notebook"
                                + (' or a Drive folder path like "/content/drive/MyDrive/flight1".' if ON_COLAB else "."))
         src_imgs = list_imgs("/kaggle/input", follow=True)
         src_more = find_gcp_files("/kaggle/input", follow=True) + \
             [os.path.join(dp, f) for dp, _, fs in os.walk("/kaggle/input", followlinks=True)
              for f in fs if file_kind(os.path.join(dp, f)) in ("zip", "7z", "rar", "tar")]
         if not src_imgs and not src_more:
-            raise RuntimeError("No images found. Set DRIVE_LINK, or attach a Kaggle dataset of images.")
+            raise RuntimeError("No images found. Paste a Google Drive link into DRIVE_LINK at the top of the notebook, "
+                               "or attach a Kaggle dataset of images.")
         step(f"1) Copying {len(src_imgs)} images and {len(src_more)} other files from the attached Kaggle dataset...")
         for p in src_imgs + src_more:
             d = os.path.join(IMG_DIR, os.path.relpath(p, "/kaggle/input"))

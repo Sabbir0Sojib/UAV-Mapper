@@ -19,6 +19,7 @@ Open a **Bug report** issue and attach `pipeline_log.txt`. Remove private Drive 
 5. Open a pull request with the relevant log lines.
 
 Rules:
-- The pipeline stays one notebook cell that works with Save & Run All.
+- The pipeline stays one notebook cell that works with Save & Run All. The generated notebooks add only a small
+  STEP 1 cell with the Drive link in front of it.
 - Users only edit the `SETTINGS` block. Errors are plain English.
 - Every workaround exists because of a real failure. Read [CLAUDE.md](CLAUDE.md) before changing one.

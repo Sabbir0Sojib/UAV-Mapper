@@ -31,7 +31,7 @@ Runs [OpenDroneMap](https://github.com/OpenDroneMap/ODM) inside a single noteboo
 1. Share your photos on Google Drive as **Anyone with the link**.
 2. Click **Open in Kaggle** above, or paste [`kaggle_odm_pipeline.py`](kaggle_odm_pipeline.py) into one Kaggle cell.
 3. **Settings:** Accelerator **GPU T4 x2**, Internet **On**.
-4. Paste your link into `DRIVE_LINK`.
+4. Paste your link between the quotes of `DRIVE_LINK = ""` at the top (the **STEP 1** box).
 5. **Save Version → Save & Run All**. Results appear in the **Output** tab.
 
 ### Multispectral (Kaggle)
@@ -42,14 +42,11 @@ Click **Open in Kaggle Multispectral** above: the same notebook with `MODE = "mu
 
 1. Click **Open in Colab** above, or paste [`colab_uav_mapper.py`](colab_uav_mapper.py) into one Colab cell.
 2. **Runtime → Change runtime type → T4 GPU**.
-3. Set `DRIVE_LINK` to a Drive link, or to a folder in your Drive:
-   ```python
-   DRIVE_LINK = "/content/drive/MyDrive/flight1"
-   ```
+3. Paste a Drive link into the **STEP 1** box (`DRIVE_LINK`), or a folder in your Drive such as `/content/drive/MyDrive/flight1`.
 4. **Runtime → Run all** and allow Google Drive access. Keep the tab open.
 5. Results are saved to **MyDrive/UAV_Mapper/**. Close the tab only after **You can close this tab now**.
 
-Set `CHECK_ONLY = True` to test your link and photos in about 5 minutes without processing.
+STEP 2 is the program: nothing needs to be changed there. Set `CHECK_ONLY = True` in its settings to test your link and photos in about 5 minutes without processing.
 
 ### Which one?
 
@@ -64,7 +61,7 @@ Set `CHECK_ONLY = True` to test your link and photos in about 5 minutes without 
 
 | Setting | Default | Options |
 |---|---|---|
-| `DRIVE_LINK` | `""` | Drive link, list of links, Drive folder path (Colab), or empty for a Kaggle dataset |
+| `DRIVE_LINK` | `""` | In the STEP 1 box: Drive link, several links separated by commas, Drive folder path (Colab), or empty for a Kaggle dataset |
 | `MODE` | `auto` | `rgb`, `multispectral` |
 | `QUALITY` | `auto` | `fast`, `balanced`, `high` |
 | `HEIGHT_REF` | `auto` | `ellipsoid`, `msl` |

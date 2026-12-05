@@ -70,13 +70,28 @@ def test_generated_files_match_the_source(tmp_path):
             f"{rel} is out of date: run  python tools/build_notebook.py  and commit the result"
 
 
-def test_notebooks_have_one_code_cell():
+def test_notebooks_have_link_box_and_one_program_cell():
+    """STEP 1 cell = only the Drive link; STEP 2 cell = the whole pipeline, which uses that link."""
+    start, end = "# ============================ SETTINGS ============================", "# " + "=" * 66 + "\n"
     for rel in GENERATED[1:]:
         nb = json.loads((ROOT / rel).read_text(encoding="utf-8"))
         code = [c for c in nb["cells"] if c["cell_type"] == "code"]
-        assert len(code) == 1, f"{rel} must have exactly ONE code cell"
-        mode = setting("MODE", "".join(code[0]["source"]))
-        assert mode == ("multispectral" if "multispectral" in rel else "auto"), rel
+        assert len(code) == 2, f"{rel} must have a STEP 1 link cell and ONE program cell"
+        step1, step2 = ("".join(c["source"]) for c in code)
+        assert [l for l in step1.splitlines() if not l.startswith("#")] == \
+            ['DRIVE_LINK = ""' + ('  # @param {type:"string"}' if "colab" in rel else "")], rel
+        assert setting("MODE", step2) == ("multispectral" if "multispectral" in rel else "auto"), rel
+        assert len(step2) > 0.9 * len(SRC), f"{rel}: STEP 2 must contain the whole pipeline"
+        # running STEP 1 then STEP 2 keeps the link; STEP 2 alone still works (empty link)
+        i = step2.index(start)
+        settings = step2[i:step2.index(end, i + len(start))]
+        g = {}
+        exec(step1.replace('DRIVE_LINK = ""', 'DRIVE_LINK = "https://drive.google.com/x"', 1), g)
+        exec(settings, g)
+        assert g["DRIVE_LINK"] == "https://drive.google.com/x", rel
+        g = {}
+        exec(settings, g)
+        assert g["DRIVE_LINK"] == "", rel
 
 
 def test_version_numbers_agree():

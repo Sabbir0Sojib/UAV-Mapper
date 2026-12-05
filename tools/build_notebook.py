@@ -4,9 +4,11 @@ The .py file is the single source of truth. After every change to it, run:
 
     python tools/build_notebook.py
 
-Each notebook has one short instruction cell and ONE code cell with the whole pipeline.
+Each notebook has a short instruction cell, a small STEP 1 cell with only the Google Drive link
+(a text box on Colab), and STEP 2: one code cell with the whole pipeline, which takes DRIVE_LINK from STEP 1.
+colab_uav_mapper.py stays a single cell (header + code) for people who paste it by hand.
 The multispectral notebook is the Kaggle notebook with MODE already set to "multispectral".
-The code detects Kaggle or Colab by itself, so both notebooks contain the same code.
+The code detects Kaggle or Colab by itself, so all notebooks contain the same code.
 """
 import json
 import pathlib
@@ -30,24 +32,26 @@ KAGGLE_INTRO = """# UAV Mapper (Kaggle)
 Drone photos to orthomosaic, DSM, DTM, point cloud and QA report with OpenDroneMap.
 
 1. **Settings:** Accelerator **GPU T4 x2**, Internet **On**.
-2. Paste your Google Drive link into `DRIVE_LINK` below (shared as Anyone with the link).
+2. **STEP 1:** paste your Google Drive link into the first code cell below (shared as Anyone with the link).
 3. **Save Version → Save & Run All**. You can close the browser.
 4. Results appear in the **Output** tab.
 
-Set `CHECK_ONLY = True` to test your input in about 5 minutes.
+STEP 2 is the program itself: nothing needs to be changed there. Its SETTINGS block has optional settings,
+for example `CHECK_ONLY = True` to test your link and photos in about 5 minutes.
 """
 
 COLAB_INTRO = """# UAV Mapper (Google Colab)
 Drone photos to orthomosaic, DSM, DTM, point cloud and QA report with OpenDroneMap.
 
 1. **Runtime → Change runtime type → T4 GPU**.
-2. Set `DRIVE_LINK` below to a Google Drive link, or to a folder in your Drive such as
-   `"/content/drive/MyDrive/flight1"`.
+2. **STEP 1:** paste a Google Drive link into the box below, or a folder in your Drive such as
+   `/content/drive/MyDrive/flight1`.
 3. **Runtime → Run all**, allow Google Drive access, and keep this tab open.
 4. Results are saved to **MyDrive/UAV_Mapper/** and `/content/my_survey`.
 
 Free Colab has about 12 GB RAM, so quality is lowered automatically. For large surveys use the Kaggle notebook.
-Set `CHECK_ONLY = True` to test your input in about 5 minutes.
+STEP 2 is the program itself (hidden): nothing needs to be changed. Double-click it to see optional settings,
+for example `CHECK_ONLY = True` to test your link and photos in about 5 minutes.
 """
 
 MS_INTRO = """# UAV Mapper: Multispectral (Kaggle)
@@ -58,13 +62,41 @@ NDVI, NDRE and GNDVI maps, DSM, DTM and QA report with OpenDroneMap.
 are processed. For RGB photos use the main UAV Mapper notebook.
 
 1. **Settings:** Accelerator **GPU T4 x2**, Internet **On**.
-2. Paste your Google Drive link into `DRIVE_LINK` below (shared as Anyone with the link).
+2. **STEP 1:** paste your Google Drive link into the first code cell below (shared as Anyone with the link).
    Keep all band files of every photo, with their original names.
 3. **Save Version → Save & Run All**. You can close the browser.
 4. Results appear in the **Output** tab, in the `ms` folder.
 
-Multispectral support is new: please report your results. Set `CHECK_ONLY = True` to test your input first.
+STEP 2 is the program itself: nothing needs to be changed there. To test your link and photos first, set
+`CHECK_ONLY = True` in its SETTINGS block. Please report your multispectral results.
 """
+
+KAGGLE_STEP1 = """# ══════════ STEP 1: PASTE YOUR GOOGLE DRIVE LINK BETWEEN THE QUOTES ══════════
+# A folder, a zip / 7z / rar / tar file, or several links separated by commas.
+# Share it as "Anyone with the link". Leave "" to use an attached Kaggle dataset.
+# Then click Save Version → Save & Run All. Nothing else needs to be changed.
+DRIVE_LINK = ""
+"""
+
+COLAB_STEP1 = """# @title STEP 1: paste your Google Drive link, then Runtime → Run all
+# @markdown A folder or zip / 7z / rar / tar link shared as "Anyone with the link", several links separated by commas,
+# @markdown or a folder in your Drive such as `/content/drive/MyDrive/flight1`.
+DRIVE_LINK = ""  # @param {type:"string"}
+"""
+
+KAGGLE_STEP2 = "# ══════════ STEP 2: the program. Nothing needs to be changed (optional settings below) ══════════\n"
+COLAB_STEP2 = "# @title STEP 2: the program (runs everything, nothing needs to be changed; double-click for optional settings)\n"
+
+
+
+def link_from_step1(code):
+    """STEP 2 cell: use the link typed in STEP 1 (and still run if STEP 1 was skipped)."""
+    new, n = re.subn(r'^DRIVE_LINK(\s*)=\s*""\s*$',
+                     r'DRIVE_LINK\1= globals().get("DRIVE_LINK", "")   # from the STEP 1 cell above', code,
+                     count=1, flags=re.M)
+    if n != 1:
+        raise SystemExit('Could not find the line DRIVE_LINK = "" in kaggle_odm_pipeline.py')
+    return new
 
 
 def preset_mode(code, mode):
@@ -105,12 +137,16 @@ def main():
     COLAB_PY.write_text(colab_code, encoding="utf-8")
     print(f"Wrote {COLAB_PY.relative_to(ROOT)}")
     for name, (intro, meta) in TARGETS.items():
+        colab = "colab" in name
+        step2 = link_from_step1(preset_mode(code, "multispectral") if "multispectral" in name else code)
+        form = {"cellView": "form"} if colab else {}      # Colab: show a text box / a title instead of the code
         nb = {
             "cells": [
                 {"cell_type": "markdown", "metadata": {}, "source": cell_lines(intro)},
-                {"cell_type": "code", "execution_count": None, "metadata": {}, "outputs": [],
-                 "source": cell_lines(colab_code if "colab" in name else
-                                      preset_mode(code, "multispectral") if "multispectral" in name else code)},
+                {"cell_type": "code", "execution_count": None, "metadata": dict(form), "outputs": [],
+                 "source": cell_lines(COLAB_STEP1 if colab else KAGGLE_STEP1)},
+                {"cell_type": "code", "execution_count": None, "metadata": dict(form), "outputs": [],
+                 "source": cell_lines((COLAB_STEP2 if colab else KAGGLE_STEP2) + step2)},
             ],
             "metadata": meta,
             "nbformat": 4,

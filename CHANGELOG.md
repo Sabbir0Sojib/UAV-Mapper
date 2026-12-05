@@ -5,6 +5,7 @@
 First real multispectral run: DJI Mavic 3M, 421 captures (1684 band images), Kaggle, 2 h 1 min.
 
 **Added**
+- **STEP 1 box** at the top of every notebook: paste the Google Drive link there, nothing else needs to be changed (on Colab it is a text box and the program cell is hidden)
 - **Open in Kaggle Multispectral** button: the Kaggle notebook with `MODE = "multispectral"` already set, generated from the same code
 - Automatic checks on GitHub for every change: the output step is tested on synthetic RGB and multispectral data, and the notebooks, settings and version numbers are checked
 

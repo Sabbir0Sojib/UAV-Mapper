@@ -25,7 +25,8 @@ Logo: flat, no container, NO green (user rejected gradient/"AI-looking" and gree
 isometric map layers (slate, light slate, orange top) with a white survey flight path, orange dot = drone, no em dashes, no long explanations. Project name: "UAV Mapper".
 
 ## 2. Hard constraints (do not break)
-- MUST stay ONE notebook cell, runnable with "Save & Run All" (background mode).
+- The pipeline MUST stay ONE notebook cell, runnable with "Save & Run All" (background mode).
+  The generated notebooks put only a small STEP 1 cell (DRIVE_LINK) in front of it (see 7i).
 - Users are non-programmers: only the SETTINGS block should need editing; errors must be plain English.
 - The code cannot be tested by you: it only runs on Kaggle. The user tests and pastes logs back.
   Make small, careful, well-explained changes. Never rewrite working parts without a reason.
@@ -220,6 +221,14 @@ geoid correction (needs RTK data), CPU path in final form, 7z/rar/tar, Kaggle-da
   postprocess() on synthetic ODM-like RGB (LERC and rounded) and MS orthos (values, nodata, white outside, QA,
   methods). Tests exec code between the section markers ("Helpers for outputs and verification" ... "4) Run each
   job"): keep those headings. Remaining ResourceWarnings (open(...).write pattern) are harmless; CI runs without -W error.
+
+## 7i. STEP 1 link box (2026-12-05, user request, tested locally only, NOT yet run on Kaggle or Colab)
+- Generated notebooks = intro + STEP 1 cell (only `DRIVE_LINK = ""`; Colab: `# @param {type:"string"}` text box,
+  cellView "form") + STEP 2 cell (whole pipeline; Colab: hidden form with a title). kaggle_odm_pipeline.py and
+  colab_uav_mapper.py stay ONE cell with DRIVE_LINK in SETTINGS (people who paste the file by hand).
+- build_notebook.py link_from_step1(): in STEP 2 the line becomes `DRIVE_LINK = globals().get("DRIVE_LINK", "")`,
+  so the STEP 1 value is used and STEP 2 alone still runs. The source line must stay exactly `DRIVE_LINK       = ""`.
+- "No input" errors say "DRIVE_LINK at the top of the notebook"; several links = commas (the code splits on commas/spaces).
 
 ## 8. Planned test order
 1. 53-image zip, GPU (regression: expect ~0.58 px, ~39 min).
