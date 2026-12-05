@@ -8,7 +8,7 @@
 # ─────────────────────────────────────────────────────────────────────────────
 # ╔══════════════════════════════════════════════════════════════════════════╗
 # ║  UAV Mapper: drone images → orthomosaic, DSM, DTM, indices, QA report    ║
-# ║  OpenDroneMap 3.6.2 · Kaggle or Google Colab · GPU or CPU · v2.2         ║
+# ║  OpenDroneMap 3.6.2 · Kaggle or Google Colab · GPU or CPU · v2.3         ║
 # ╚══════════════════════════════════════════════════════════════════════════╝
 # ============================ SETTINGS ============================
 # DRIVE_LINK: Google Drive link to a folder (any number of files), a zip / 7z / rar / tar file,
@@ -90,7 +90,7 @@ def step(msg):
 def fmt(v, f="{:.2f}", none="n/a"):
     return none if v is None else f.format(v)
 
-manifest = {"project": PROJECT_NAME, "notebook_version": "v2.2", "platform": PLATFORM,
+manifest = {"project": PROJECT_NAME, "notebook_version": "v2.3", "platform": PLATFORM,
             "started_utc": time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime()),
             "settings": {"MODE": MODE, "QUALITY": QUALITY, "HEIGHT_REF": HEIGHT_REF, "RADIOMETRIC": RADIOMETRIC,
                          "ODM_BUILD": ODM_BUILD, "EXTRA_ODM": EXTRA_ODM, "IGNORE_FOLDERS": IGNORE_FOLDERS,

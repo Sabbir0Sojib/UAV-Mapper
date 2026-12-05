@@ -188,6 +188,8 @@ geoid correction (needs RTK data), CPU path in final form, 7z/rar/tar, Kaggle-da
 - Version 2.2.0 (CHANGELOG, CITATION, manifest notebook_version). README benchmarks have a Platform column.
 
 ## 7g. After the first MS run (2026-12-05, tested locally only, NOT yet run on Kaggle)
+- Version 2.3.0 prepared (header, manifest notebook_version v2.3, CITATION 2.3.0, CHANGELOG). GitHub release + Zenodo DOI
+  to be done by the user after a 53-image Kaggle regression run (guide given as a zip, not in the repo).
 - estimate_min("ms"): per photo SET, not per band image: n = images / number of distinct BandNames (4 if unknown),
   0.25 min/set GPU (0.8 CPU, unmeasured). 421x4 M3M → 2.3 h (was 4.3 h; real ODM 104 min). RGB formula unchanged.
   Matters because the estimate decides "Skipping ... does not fit in the remaining time" (e.g. MS job after RGB in auto mode).
