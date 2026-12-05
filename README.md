@@ -31,7 +31,7 @@ Runs [OpenDroneMap](https://github.com/OpenDroneMap/ODM) inside a single noteboo
 1. Share your photos on Google Drive as **Anyone with the link**.
 2. Click **Open in Kaggle** above, or paste [`kaggle_odm_pipeline.py`](kaggle_odm_pipeline.py) into one Kaggle cell.
 3. **Settings:** Accelerator **GPU T4 x2**, Internet **On**.
-4. Paste your link on the empty line of the **STEP 1** box at the top (no quotes needed).
+4. Paste your link into the **STEP 1** box at the top. No quotes needed.
 5. **Save Version → Save & Run All**. Results appear in the **Output** tab.
 
 ### Multispectral (Kaggle)

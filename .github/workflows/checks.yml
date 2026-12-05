@@ -22,7 +22,7 @@ jobs:
           python-version: "3.13"
 
       - name: Install packages
-        run: pip install numpy rasterio pyproj scipy matplotlib pillow pyyaml pytest pyflakes
+        run: pip install numpy rasterio pyproj scipy matplotlib pillow pyyaml pytest pyflakes ipykernel nbclient nbformat
 
       - name: Code check (pyflakes)
         run: python -m pyflakes kaggle_odm_pipeline.py tools/build_notebook.py tests

@@ -4,8 +4,8 @@ The .py file is the single source of truth. After every change to it, run:
 
     python tools/build_notebook.py
 
-Each notebook has a short instruction cell, a small STEP 1 cell with only the Google Drive link
-(a text box on Colab), and STEP 2: one code cell with the whole pipeline, which takes DRIVE_LINK from STEP 1.
+Each notebook has a short instruction cell, a small STEP 1 cell for the Google Drive link (a text box on Colab;
+on Kaggle a plain box made possible by a small hidden helper cell), and STEP 2: one code cell with the whole pipeline, which takes DRIVE_LINK from STEP 1.
 colab_uav_mapper.py stays a single cell (header + code) for people who paste it by hand.
 The multispectral notebook is the Kaggle notebook with MODE already set to "multispectral".
 The code detects Kaggle or Colab by itself, so all notebooks contain the same code.
@@ -32,8 +32,8 @@ KAGGLE_INTRO = """# UAV Mapper (Kaggle)
 Drone photos to orthomosaic, DSM, DTM, point cloud and QA report with OpenDroneMap.
 
 1. **Settings:** Accelerator **GPU T4 x2**, Internet **On**.
-2. **STEP 1:** paste your Google Drive link on the empty line of the first code cell below (no quotes needed;
-   share it as Anyone with the link).
+2. **STEP 1:** paste your Google Drive link into the **STEP 1** box below (no quotes needed). Share it as
+   *Anyone with the link*. Several links: one per line. Empty box = use an attached Kaggle dataset.
 3. **Save Version → Save & Run All**. You can close the browser.
 4. Results appear in the **Output** tab.
 
@@ -63,8 +63,8 @@ NDVI, NDRE and GNDVI maps, DSM, DTM and QA report with OpenDroneMap.
 are processed. For RGB photos use the main UAV Mapper notebook.
 
 1. **Settings:** Accelerator **GPU T4 x2**, Internet **On**.
-2. **STEP 1:** paste your Google Drive link on the empty line of the first code cell below (no quotes needed;
-   share it as Anyone with the link). Keep all band files of every photo, with their original names.
+2. **STEP 1:** paste your Google Drive link into the **STEP 1** box below (no quotes needed). Share it as
+   *Anyone with the link*. Keep all band files of every photo, with their original names.
 3. **Save Version → Save & Run All**. You can close the browser.
 4. Results appear in the **Output** tab, in the `ms` folder.
 
@@ -72,13 +72,23 @@ STEP 2 is the program itself: nothing needs to be changed there. To test your li
 `CHECK_ONLY = True` in its SETTINGS block. Please report your multispectral results.
 """
 
-KAGGLE_STEP1 = '''# ══════════ STEP 1: PASTE YOUR GOOGLE DRIVE LINK ON THE EMPTY LINE BELOW ══════════
-DRIVE_LINK = """
-
+# Kaggle has no form fields. This small hidden cell lets the STEP 1 box be a plain box: whatever is pasted there
+# (a link with or without quotes, several links) becomes DRIVE_LINK, so nobody can break the Python with a quote.
+# Only cells without any Python names/calls that contain "google.com" are changed; the program cell is not.
+# Keep "google.com" out of the STEP 1 box text, or an empty box would be read as a link.
+KAGGLE_HELPER = """# Helper for the STEP 1 box below: lets it take a plain link. Nothing to change here.
+import ast
+def _step1_box(lines):
+    text = "".join(lines)
+    try:
+        code = any(isinstance(n, (ast.Name, ast.Call)) for n in ast.walk(ast.parse(text)))
+    except SyntaxError:
+        code = False
+    return lines if code or "google.com" not in text else [f"DRIVE_LINK = {text!r}\\n"]
+get_ipython().input_transformers_cleanup.append(_step1_box)
 """
-# A folder, a zip / 7z / rar / tar file, or several links (one per line). Share it as "Anyone with the link".
-# Nothing pasted = use an attached Kaggle dataset. Then click Save Version → Save & Run All.
-'''
+
+KAGGLE_STEP1 = "# STEP 1: paste your Google Drive link on the next line (a folder, a zip file, or several links)\n\n"
 
 COLAB_STEP1 = """# @title STEP 1: paste your Google Drive link, then Runtime → Run all
 # @markdown A folder or zip / 7z / rar / tar link shared as "Anyone with the link", several links separated by commas,
@@ -145,6 +155,10 @@ def main():
         nb = {
             "cells": [
                 {"cell_type": "markdown", "metadata": {}, "source": cell_lines(intro)},
+            ] + ([] if colab else [
+                {"cell_type": "code", "execution_count": None, "outputs": [], "source": cell_lines(KAGGLE_HELPER),
+                 "metadata": {"_kg_hide-input": True, "jupyter": {"source_hidden": True}}},   # hidden where supported
+            ]) + [
                 {"cell_type": "code", "execution_count": None, "metadata": dict(form), "outputs": [],
                  "source": cell_lines(COLAB_STEP1 if colab else KAGGLE_STEP1)},
                 {"cell_type": "code", "execution_count": None, "metadata": dict(form), "outputs": [],

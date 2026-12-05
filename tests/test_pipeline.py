@@ -76,42 +76,92 @@ def parse_links():
     return g["parse_links"]
 
 
+SETTINGS_START, SETTINGS_END = "# ============================ SETTINGS ============================", "# " + "=" * 66 + "\n"
+LINK = "https://drive.google.com/drive/folders/AbC123?usp=sharing"
+LINK2 = "https://drive.google.com/file/d/XyZ789/view?usp=sharing"
+
+
+def notebook_cells(rel):
+    nb = json.loads((ROOT / rel).read_text(encoding="utf-8"))
+    code = ["".join(c["source"]) for c in nb["cells"] if c["cell_type"] == "code"]
+    step2 = code[-1]
+    i = step2.index(SETTINGS_START)
+    return code, step2, step2[i:step2.index(SETTINGS_END, i + len(SETTINGS_START))]
+
+
+def kaggle_box_cases(box):
+    """What people paste into the Kaggle STEP 1 box, and the links the program must get."""
+    return {"nothing (attached dataset)": (box, []),
+            "box cleared": ("", []),
+            "next line": (box + LINK, [LINK]),
+            "on the instruction line": (box.rstrip("\n") + " " + LINK, [LINK]),
+            "instead of the instruction": (LINK, [LINK]),
+            "with quotes": (box + f'"{LINK}"', [LINK]),
+            "with curly quotes": (box + f"“{LINK}”", [LINK]),
+            "two links, two lines": (box + LINK + "\n" + LINK2, [LINK, LINK2]),
+            "two quoted links, comma": (box + f'"{LINK}", "{LINK2}"', [LINK, LINK2]),
+            "old style": (f'DRIVE_LINK = "{LINK}"', [LINK])}
+
+
 def test_notebooks_have_link_box_and_one_program_cell():
-    """STEP 1 cell = only the Drive link; STEP 2 cell = the whole pipeline, which uses that link."""
-    start, end = "# ============================ SETTINGS ============================", "# " + "=" * 66 + "\n"
+    """STEP 1 = the Drive link box; STEP 2 = the whole pipeline, which uses that link."""
     read = parse_links()
     for rel in GENERATED[1:]:
-        nb = json.loads((ROOT / rel).read_text(encoding="utf-8"))
-        code = [c for c in nb["cells"] if c["cell_type"] == "code"]
-        assert len(code) == 2, f"{rel} must have a STEP 1 link cell and ONE program cell"
-        step1, step2 = ("".join(c["source"]) for c in code)
+        code, step2, settings = notebook_cells(rel)
         colab = "colab" in rel
-        assert [l for l in step1.splitlines() if not l.startswith("#")] == \
-            (['DRIVE_LINK = ""  # @param {type:"string"}'] if colab else ['DRIVE_LINK = """', '', '"""']), rel
+        assert len(code) == (2 if colab else 3), f"{rel}: (helper,) STEP 1 box, ONE program cell"
         assert setting("MODE", step2) == ("multispectral" if "multispectral" in rel else "auto"), rel
         assert len(step2) > 0.9 * len(SRC), f"{rel}: STEP 2 must contain the whole pipeline"
-        i = step2.index(start)
-        settings = step2[i:step2.index(end, i + len(start))]
-        # what people paste into STEP 1 (Kaggle: also on the wrong line, with quotes, or several links)
-        link = "https://drive.google.com/drive/folders/AbC123?usp=sharing"
-        pasted = [step1.replace('DRIVE_LINK = ""', f'DRIVE_LINK = "{link}"', 1)] if colab else [
-            step1.replace('"""\n\n"""', f'"""\n{link}\n"""', 1),
-            step1.replace('"""\n\n"""', f'"""\n"{link}"\n"""', 1),
-            step1.replace('"""\n\n"""', f'"""\n  “{link}”  \n"""', 1),
-            step1.replace('DRIVE_LINK = """', f'DRIVE_LINK = """{link}', 1),
-            step1.replace('"""\n\n"""', f'"""\n\n{link}"""', 1)]
-        for cell in pasted:
-            g = {}
-            exec(cell, g)
-            exec(settings, g)
-            assert read(g["DRIVE_LINK"]) == [link], (rel, cell)
-        g = {}
-        exec(step1, g)
-        exec(settings, g)
-        assert read(g["DRIVE_LINK"]) == [], rel          # nothing pasted = attached Kaggle dataset
         g = {}
         exec(settings, g)
         assert g["DRIVE_LINK"] == "", rel                # STEP 2 alone still works
+        if colab:
+            box = code[0]
+            assert [l for l in box.splitlines() if not l.startswith("#")] == ['DRIVE_LINK = ""  # @param {type:"string"}']
+            g = {}
+            exec(box.replace('DRIVE_LINK = ""', f'DRIVE_LINK = "{LINK}"', 1), g)
+            exec(settings, g)
+            assert read(g["DRIVE_LINK"]) == [LINK]
+            continue
+        helper, box = code[0], code[1]
+        assert "google.com" not in box, "an empty STEP 1 box would be read as a link"
+        assert all(l.startswith("#") or not l.strip() for l in box.splitlines()), "the box holds no Python"
+
+        class FakeIPython:                               # the real kernel is used in the next test
+            input_transformers_cleanup = []
+        g = {"get_ipython": FakeIPython}
+        exec(helper, g)
+        transform = FakeIPython.input_transformers_cleanup[-1]
+        assert transform(step2.splitlines(keepends=True)) == step2.splitlines(keepends=True), "program changed"
+        for name, (pasted, links) in kaggle_box_cases(box).items():
+            g = {}
+            exec("".join(transform(pasted.splitlines(keepends=True))), g)
+            exec(settings, g)
+            assert read(g["DRIVE_LINK"]) == links, (rel, name)
+
+
+def test_kaggle_link_box_in_a_real_notebook_kernel():
+    """The helper relies on Jupyter (IPython) input transformers: run the real cells in a real kernel, as Kaggle does."""
+    nbclient = pytest.importorskip("nbclient")
+    nbformat = pytest.importorskip("nbformat")
+    pytest.importorskip("ipykernel")
+    code, step2, settings = notebook_cells("notebook/uav_mapper_kaggle.ipynb")
+    helper, box = code[0], code[1]
+    reader = re.search(r"^def parse_links\(.*?(?=^\S)", SRC, re.S | re.M).group(0)
+    cases = kaggle_box_cases(box)
+    cells = [nbformat.v4.new_code_cell(helper)]
+    for name, (pasted, _) in cases.items():
+        cells += [nbformat.v4.new_code_cell(pasted),
+                  nbformat.v4.new_code_cell("import json, re\n" + settings + reader +
+                                            f"print('RESULT', json.dumps([{name!r}, parse_links(DRIVE_LINK)]))\n"
+                                            "globals().pop('DRIVE_LINK', None)\n")]
+    cells.append(nbformat.v4.new_code_cell("!echo shell commands still work"))
+    nb = nbformat.v4.new_notebook(cells=cells)
+    nbclient.NotebookClient(nb, kernel_name="python3", timeout=120).execute()
+    text = "".join(o.get("text", "") for c in nb.cells for o in c.get("outputs", []))
+    got = dict(json.loads(l[7:]) for l in text.splitlines() if l.startswith("RESULT "))
+    assert got == {name: links for name, (_, links) in cases.items()}
+    assert "shell commands still work" in text
 
 
 def test_link_reading_forgives_mistakes():
