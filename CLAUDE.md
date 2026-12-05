@@ -238,6 +238,13 @@ Input-type checks with CHECK_ONLY = True: direct zip file link, 7z, rar, folder 
 several links, attached Kaggle dataset.
 
 ## 9. Open ideas / TODO (after tests pass)
+- Measured stage times (from pasted logs). 188 img Kaggle GPU, 67.7 min: setup 4.3, opensfm 19.2 (CPU; GPU only
+  briefly for popsift), openmvs 11.5 (GPU 88%), filterpoints+meshing 5.0, mvs_texturing 10.6 (RAM peak 17 GB),
+  georef 4.1, dem 2.8, ortho 4.4, report+our postprocess 5.8. MS 421x4: opensfm 62 of 121 min. So the 4 vCPU are the
+  bottleneck; ODM 3.6.2 uses ONE GPU and only for feature extraction + OpenMVS; the second T4 and spare RAM idle.
+- Idea (2026-12-05, user asked to use more GPU/RAM): Kaggle TPU accelerator = no GPU but a much larger host
+  (Google Cloud v5e-8 VM: 224 vCPU / 384 GB; what Kaggle gives is unknown). Test with CHECK_ONLY: step 0 prints cores
+  and RAM, self-tests show whether chroot/mknod work. If yes: CPU build, TIME_BUDGET_H to the TPU session limit.
 - Make the README beginner guide (Kaggle Internet/GPU toggles, sharing links, GCP format).
 - Optional filter to use only nadir photos for mapping.
 - GPU vs CPU comparison on medians/central area (not min values) for the paper.
