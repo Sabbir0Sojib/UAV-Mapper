@@ -229,7 +229,9 @@ geoid correction (needs RTK data), CPU path in final form, 7z/rar/tar, Kaggle-da
   only one comment line + an empty line. A cell with no ast.Name/ast.Call (or a SyntaxError) that contains "google.com"
   becomes `DRIVE_LINK = <cell text>`; the program cell (has names) and shell `!` cells are untouched. Keep "google.com"
   out of the box text. Verified in a real kernel (nbclient) by tests: link on next line / on the comment line /
-  replacing it, quotes, curly quotes, 2 links, empty box (= Kaggle dataset). Kaggle hiding the helper is NOT verified. + STEP 2 cell (whole pipeline; Colab: hidden form with a title). kaggle_odm_pipeline.py and
+  replacing it, quotes, curly quotes, 2 links, empty box (= Kaggle dataset). Kaggle hiding the helper is NOT verified.
+  CONFIRMED 2026-12-05 on Kaggle: the box read a pasted Drive folder link (728-photo run).
+- Last cell = STEP 2 (whole pipeline; Colab: hidden form with a title). kaggle_odm_pipeline.py and
   colab_uav_mapper.py stay ONE cell with DRIVE_LINK in SETTINGS (people who paste the file by hand).
 - build_notebook.py link_from_step1(): in STEP 2 the line becomes `DRIVE_LINK = globals().get("DRIVE_LINK", "")`,
   so the STEP 1 value is used and STEP 2 alone still runs. The source line must stay exactly `DRIVE_LINK       = ""`.
