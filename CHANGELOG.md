@@ -7,6 +7,12 @@ First real multispectral run: DJI Mavic 3M, 421 captures (1684 band images), Kag
 **Added**
 - **Open in Kaggle Multispectral** button: the Kaggle notebook with `MODE = "multispectral"` already set, generated from the same code
 
+**Changed**
+- `ndvi.tif`, `ndre.tif`, `gndvi.tif` about 3 times smaller (LERC compression, 0.001 precision, like `vari.tif`); the Methods draft states the precision
+
+**Fixed**
+- Multispectral time estimate counted every band photo (4.3 h instead of about 2 h for 421 Mavic 3M captures), so a large multispectral job could be skipped as "does not fit in the remaining time"
+
 ## 2.2.0 (2026-12-04)
 
 First complete runs on Google Colab (53 images) and with this version on Kaggle (188 images).

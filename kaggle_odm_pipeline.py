@@ -574,11 +574,13 @@ manifest["images"] = {k: {"count": len(v), "cameras": dict(Counter(x["camera"] f
 
 def estimate_min(kind, items):
     mp = items[0]["size"][0] * items[0]["size"][1] / 1e6
+    n = len(items)
     if kind == "rgb":
         per = (0.30 if GPU else 1.3) * max(mp / 20, 0.3)
-    else:
-        per = 0.12 if GPU else 0.4
-    return 1.2 * (12 + per * len(items))
+    else:                    # multispectral: time grows with photo sets (one photo per band), not band images
+        per = 0.25 if GPU else 0.8          # measured: 421 Mavic 3M sets x 4 bands, GPU, ODM 104 min
+        n /= len({x["band"] for x in items if x.get("band")}) or 4      # 4 bands if names are unknown
+    return 1.2 * (12 + per * n)
 for k in jobs:
     step(f"   Estimated time for {k.upper()}: about {estimate_min(k, groups[k]) / 60:.1f} h")
 if not GPU and sum(len(groups[k]) for k in jobs) > 80:
@@ -1230,7 +1232,7 @@ def postprocess(kind, OUT, items, run):
                              10.0 if dtype == "uint8" else 0.02, (-0.5, 0.5)))
         for stem, title, fn, bmap, md_, vr in idx_defs:
             img_ = write_index(ortho, f"{OUT}/{stem}.tif", fn, bmap, md_, title, f"{OUT}/{stem}_preview", vr,
-                               digits=3 if stem == "vari" else None)   # VARI is a visual proxy: 0.001 steps are plenty
+                               digits=3)   # within 0.0005: far below sensor noise, files about 3x smaller
             if index_img is None and img_ is not None:
                 index_img = (title.split(" (")[0], img_)
             step(f"   ✓ {stem}.tif + preview")
@@ -1375,7 +1377,7 @@ def postprocess(kind, OUT, items, run):
         h_txt = "Elevations are reported as recorded by the drone; the vertical datum was not independently verified."
     rad_txt = (f" Multispectral images were radiometrically corrected in OpenDroneMap "
                f"(--radiometric-calibration {run['radiometric_used']}); vegetation indices were computed from the "
-               f"corrected bands." if kind == "ms" else
+               f"corrected bands and stored with 3-decimal precision (maximum error 0.0005)." if kind == "ms" else
                " A visible-band greenness proxy (VARI) was computed for visual interpretation only.")
     with open(f"{OUT}/methods_draft.md", "w") as f:
         f.write(f"# Methods draft – {PROJECT_NAME} ({label})\n\n"

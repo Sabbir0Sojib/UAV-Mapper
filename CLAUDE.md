@@ -187,6 +187,16 @@ geoid correction (needs RTK data), CPU path in final form, 7z/rar/tar, Kaggle-da
 - Verified locally: postprocess() on synthetic negative-height ortho/DSM/DTM with LERC on and off; copy helper.
 - Version 2.2.0 (CHANGELOG, CITATION, manifest notebook_version). README benchmarks have a Platform column.
 
+## 7g. After the first MS run (2026-12-05, tested locally only, NOT yet run on Kaggle)
+- estimate_min("ms"): per photo SET, not per band image: n = images / number of distinct BandNames (4 if unknown),
+  0.25 min/set GPU (0.8 CPU, unmeasured). 421x4 M3M → 2.3 h (was 4.3 h; real ODM 104 min). RGB formula unchanged.
+  Matters because the estimate decides "Skipping ... does not fit in the remaining time" (e.g. MS job after RGB in auto mode).
+- NDVI/NDRE/GNDVI now also write_index(digits=3): LERC_DEFLATE MAX_Z_ERROR 0.0005 (fallback: rounded + deflate).
+  Synthetic NDVI 3000x3000: 26.0 → 8.9 MB, nodata -9999 exact, max error 0.0005. Real run had ~600 MB each.
+  methods_draft (MS) says indices are "stored with 3-decimal precision (maximum error 0.0005)".
+- Local check note: GDAL ignores a FLOAT32 alpha band in dataset_mask(); NDVI nodata outside the map comes from the
+  denominator test (ODM writes 0 there). Synthetic MS orthos for tests must be 0 outside the map.
+
 ## 8. Planned test order
 1. 53-image zip, GPU (regression: expect ~0.58 px, ~39 min).
 2. Small M3M subset (~30 captures: 30 _D.JPG + 120 _MS_*.TIF), MODE="auto" → RGB + MS jobs.
