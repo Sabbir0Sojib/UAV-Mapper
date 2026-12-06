@@ -1,8 +1,8 @@
 # Changelog
 
-## 2.3.0 (2026-12-05)
+## 2.3.0 (2026-12-06)
 
-First real multispectral run: DJI Mavic 3M, 421 captures (1684 band images), Kaggle, 2 h 1 min.
+First real multispectral run: DJI Mavic 3M, 421 captures (1684 band images), Kaggle, 2 h 1 min. Regression run with this version: 53 photos, Kaggle GPU, 26 min, 0.58 px (same as before).
 
 **Added**
 - **STEP 1 box** at the top of every notebook: just paste the Google Drive link, no quotes or code to edit (Kaggle: a plain box with a small hidden helper cell; Colab: a text box, and the program cell is hidden)
