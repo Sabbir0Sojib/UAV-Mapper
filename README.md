@@ -91,12 +91,11 @@ Free tier, Tesla T4.
 
 | Platform | Camera | Images | Time | Aligned | Reprojection | GSD |
 |---|---|---|---|---|---|---|
-| Kaggle | DJI Phantom 4 Pro | 53 | 26 min | 100% | 0.58 px | 2.6 cm |
 | Kaggle | DJI Mavic 3M | 420 | 2 h 10 min | 100% | 0.82 px | 1.9 cm |
 | Kaggle | DJI Mavic 3M multispectral | 421 × 4 bands | 2 h 1 min | 99.8% | 0.77 px | 3.2 cm |
 | Kaggle | DJI Phantom 4 Pro | 209 | 39 min | 92% | 0.66 px | 0.5 cm |
 | Kaggle | DJI Phantom 4 Pro | 188 | 1 h 8 min | 99% | 0.54 px | 1.8 cm |
-| Kaggle | DJI Phantom 4 Pro | 53 | 39 min | 100% | 0.58 px | 2.6 cm |
+| Kaggle | DJI Phantom 4 Pro | 53 | 26 min | 100% | 0.58 px | 2.6 cm |
 | Colab | DJI Phantom 4 Pro | 53 | 44 min | 100% | 0.59 px | 2.6 cm |
 
 ## Limitations
