@@ -14,6 +14,7 @@ First real multispectral run: DJI Mavic 3M, 421 captures (1684 band images), Kag
 - `ndvi.tif`, `ndre.tif`, `gndvi.tif` about 3 times smaller (LERC compression, 0.001 precision, like `vari.tif`); the Methods draft states the precision
 
 **Fixed**
+- Out-of-memory retry stopped at once with "unrecognized arguments: --pc-tile" (OpenDroneMap 3.6.2 no longer has this option; seen in a 728-photo Kaggle run). If texturing runs out of memory, the second retry now uses 1 parallel job and skips colour balancing between photos. A new check compares every option with OpenDroneMap 3.6.2's list
 - Multispectral time estimate counted every band photo (4.3 h instead of about 2 h for 421 Mavic 3M captures), so a large multispectral job could be skipped as "does not fit in the remaining time"
 - Multispectral previews, overview and full-size JPG: the area outside the map was black and the colours were washed out, because OpenDroneMap's float transparency band was ignored. Index values were not affected
 - Full-size JPG world file: no longer uses a map-coordinate operation that newer library versions are removing

@@ -205,6 +205,37 @@ def test_one_cell_layout_markers_exist():
         assert marker in SRC
 
 
+# Every option of OpenDroneMap 3.6.2 (opendm/config.py of the tested build). An option that is not here stops ODM at once
+# with "unrecognized arguments" (this happened with --pc-tile in a memory retry on Kaggle, 2026-12-05).
+ODM_362_OPTIONS = set("""
+    --3d-tiles --align --auto-boundary --auto-boundary-distance --bg-removal --boundary --build-overviews
+    --camera-lens --cameras --cog --copy-to --crop --dem-decimation --dem-euclidean-map --dem-gapfill-steps
+    --dem-resolution --dsm --dtm --end-with --fast-orthophoto --feature-quality --feature-type --force-gps --gcp
+    --geo --gltf --gps-accuracy --gps-z-offset --ignore-gsd --matcher-neighbors --matcher-order --matcher-type
+    --max-concurrency --merge --merge-skip-blending --mesh-octree-depth --mesh-size --min-num-features --no-gpu
+    --optimize-disk-space --orthophoto-compression --orthophoto-cutline --orthophoto-kmz --orthophoto-no-tiled
+    --orthophoto-png --orthophoto-resolution --pc-classify --pc-copc --pc-csv --pc-ept --pc-filter --pc-las
+    --pc-quality --pc-rectify --pc-sample --pc-skip-geometric --primary-band --project-path
+    --radiometric-calibration --rerun --rerun-all --rerun-from --rolling-shutter --rolling-shutter-readout
+    --sfm-algorithm --sfm-no-partial --skip-3dmodel --skip-band-alignment --skip-orthophoto --skip-report
+    --sky-removal --sm-cluster --sm-no-align --smrf-scalar --smrf-slope --smrf-threshold --smrf-window --split
+    --split-image-groups --split-overlap --texturing-keep-unseen-faces --texturing-single-material
+    --texturing-skip-global-seam-leveling --tiles --use-3dmesh --use-exif --use-fixed-camera-params
+    --use-hybrid-bundle-adjustment --version --video-limit --video-resolution
+""".split())
+NOT_ODM = {"--exclude", "--no-same-owner", "--format", "--query-gpu", "--help"}   # tar, nvidia-smi
+
+
+def test_only_real_odm_options_are_used():
+    import io
+    import tokenize
+    strings = " ".join(t.string for t in tokenize.generate_tokens(io.StringIO(SRC).readline)
+                       if t.type in (tokenize.STRING, tokenize.FSTRING_MIDDLE))     # not comments
+    used = set(re.findall(r"(?<![\w-])(--[a-z][a-z0-9-]+)", strings)) - NOT_ODM
+    assert used <= ODM_362_OPTIONS, f"not ODM 3.6.2 options: {sorted(used - ODM_362_OPTIONS)}"
+    assert {"--texturing-skip-global-seam-leveling", "--rerun-from", "--max-concurrency"} <= used
+
+
 # ─────────────── small helpers ───────────────
 
 def test_settings_check():

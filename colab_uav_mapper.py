@@ -1648,8 +1648,12 @@ for ji, kind in enumerate(jobs):
         retries += 1
         stage = last_stage if last_stage in STAGES else "opensfm"
         if retries == 1:
-            conc = 2
-            extra = " --pc-tile" + ("" if "--auto-boundary" in base_opts else " --auto-boundary")
+            conc = 2              # (ODM 3.6.2 has no --pc-tile: OpenMVS splits big scenes by itself)
+            extra = "" if "--auto-boundary" in base_opts else " --auto-boundary"
+            rerun = stage
+        elif stage == "mvs_texturing":
+            conc = 1              # texturing: lower point quality would not help; skip the colour balancing instead
+            extra += " --texturing-skip-global-seam-leveling"
             rerun = stage
         else:
             conc = 1
@@ -1661,8 +1665,10 @@ for ji, kind in enumerate(jobs):
                 rerun = "opensfm"         # --optimize-disk-space already deleted the files OpenMVS needs
         opts = f"{base_opts}{extra} --rerun-from {rerun}"
         time.sleep(10)
+        how = ("no colour balancing between photos" if "seam-leveling" in extra else "lower quality") \
+            if retries == 2 else "auto-boundary"
         step(f"   OUT OF MEMORY during '{stage}'. Retry {retries}/2 from '{rerun}' with less memory "
-             f"(parallel jobs {conc}, tiling, auto-boundary{', lower quality' if retries == 2 else ''})...")
+             f"(parallel jobs {conc}, {how})...")
     if code != 0:
         step("   WHY IT STOPPED: " + explain_failure("".join(tail), timed_out, oom))
         step("   ---- last 60 log lines ----\n" + "".join(tail))

@@ -71,8 +71,9 @@ isometric map layers (slate, light slate, orange top) with a white survey flight
 5. Self-tests before processing: ODM starts, sub-processes see real /proc, cuInit OK, popsift OK.
    EXIF check of every image with ODM's own reader (tab-separated bad list; >5% bad → job skipped).
 6. ODM run: process group + timer kill before the 12 h limit. Recovery:
-   OOM (exit 137 or markers) → retry from the failed stage with 2 jobs + --pc-tile + --auto-boundary,
-   then 1 job + lower --pc-quality (rerun from openmvs if the failure was later).
+   OOM (exit 137 or markers) → retry from the failed stage with 2 jobs + --auto-boundary,
+   then 1 job + lower --pc-quality (rerun from openmvs if the failure was later); if the failure was in
+   mvs_texturing: 1 job + --texturing-skip-global-seam-leveling, rerun from mvs_texturing (see 7j).
    Multispectral: if camera+sun calibration fails → retry once with camera.
 7. Post-processing on the host: RTK fixed+float >50% → ellipsoidal heights → geoid correction
    (EGM2008, fallback EGM96, N on a 17x17 grid, bilinear) with datum tags; otherwise heights are
@@ -81,7 +82,7 @@ isometric map layers (slate, light slate, orange top) with a white survey flight
    never a silent PASS). methods_draft.md with the run's real values. Manifest written after each job.
 
 ## 5. Things a reviewer claimed that are WRONG (do not "fix" them)
-- `--pc-tile` IS a valid ODM option (docs.opendronemap.org/arguments/pc-tile).
+- (CORRECTED 2026-12-06: `--pc-tile` is NOT accepted by ODM 3.6.2, see 7j. The old docs page is for older ODM.)
 - ODM's --pc-filter default is already 2.5.
 - ANSI colour codes do not break the "Running X stage" regex (codes are outside the phrase).
 - Python zipfile already strips ".." and absolute paths; tar uses filter="data".
@@ -99,6 +100,7 @@ isometric map layers (slate, light slate, orange top) with a white survey flight
 | 188 img FC6310 4864x3648 (Drive folder), **v2.1 + 7e code** | Kaggle GPU | 2026-12-04: 67.7 min total (ODM 58.9, estimate 1.2 h), QUALITY auto = balanced (>80 img), 186/188 (98.9%), 0.54 px, 1 component, 34.6 M dense pts, GSD 1.75 cm, GNSS res. 4.31 m (CE90 8.71 / LE90 0.79), peak RAM 17/31 GB, OpenMVS used GPU (88%). QA: PASS WITH WARNINGS (DSM/DTM outliers; DSM min 37 m below p1 = pond). Heights 'as recorded' are NEGATIVE (DSM median -17.05 m): drone altitude reference, not a bug. vari.tif 1.80 GB vs ortho 1.15 GB (1.6x); output 3.5 GB. Kaggle now reports ~2.7 TB free disk |
 | same 53 (zip link), **v2.1 + 7e code** | **Colab** free T4, 2 CPU, 12 GB | 2026-12-04: FIRST COLAB RUN, all self-tests OK (chroot/mknod/CUDA work on Colab). 44.4 min total (ODM 37.5), QUALITY auto = balanced, 53/53, 0.59 px, 1 component, 10.9 M dense pts, GSD 2.64 cm, GNSS res. 6.45 m (CE90 10.87 / LE90 2.31), peak RAM 6/12 GB. QA: PASS WITH WARNINGS (DSM outliers only). Full JPG reduced to 60% (120 MP cap). vari.tif 468 MB vs ortho 285 MB (1.6x). Results copied to MyDrive |
 | 1684 band img = 421 captures x 4 (G/R/RE/NIR), DJI M3M MS 2592x1944, 17 GB zip (single-file link), **v2.2 MS notebook** | Kaggle GPU | 2026-12-05: FIRST REAL MULTISPECTRAL RUN. Download 3.6 min, extract to 7.2 min. 120.7 min total (ODM 104.1, estimate 4.3 h: too high, counts band images). ODM "Reconstruction will use 421 images from auto band"; 420/421 (99.8%), 0.77 px, 1 component, 21.0 M dense pts, GSD 3.18 cm, GNSS res. 0.66 m (CE90 0.80 / LE90 0.52), area 0.154 km2, peak RAM 14/31 GB, no memory retry. RtkFlag single GPS = 1684. camera+sun calibration worked (no fallback). NDVI/NDRE/GNDVI written = band roles found in the real ODM MS ortho. QA: PASS WITH WARNINGS (only Height reference: DSM median -26.65 m). Ortho 2.9 GB float32; ndvi/ndre/gndvi ~600 MB each (float32 deflate); full JPG false colour NIR-R-G 16944x14754 (98%, 250 MP cap); output 5.2 GB. ODM report's own ortho preview shows vegetation blue (ODM band rendering, not ours) |
+| 728 img FC6310 5472x3648 (Drive folder, new STEP 1 box), **v2.3 code** | Kaggle GPU | 2026-12-05: download 3.3 min, estimate 4.6 h, balanced, --optimize-disk-space. opensfm 120.6 min (GPU only ~5 min for SIFT, RAM ≤12 GB), OpenSfM split into 3 reconstructions: 412 / 308 / 4 images. openmvs 16.7 min (GPU 83%, RAM 18 GB), meshing 4.3, mvs_texturing KILLED after ~7 min at RAM 26/31 GB (exit 137, ODM 'You ran out of memory'). Retry 1 failed at once: `run.py: error: unrecognized arguments: --pc-tile` → no outputs, 157.8 min lost. Fixed in 7j; NOT yet re-run |
 Note: CE90/LE90 from ODM = residuals vs the drone's own GNSS, NOT independent accuracy.
 
 ## 7. Status of v2 (current code)
@@ -109,7 +111,8 @@ EXIF check, stats.json key names (all metrics were found), RTK flag reading, geo
 skipped for non-RTK, VARI, previews, overview, QA report, methods_draft, manifest.
 CONFIRMED on Kaggle with v2.2 (2026-12-05, 421-capture M3M MS run): multispectral path, ODM band grouping,
 camera+sun calibration, band-role detection, NDVI/NDRE/GNDVI, false-colour JPG, 17 GB single-file zip link.
-NOT yet tested on Kaggle: camera+sun -> camera fallback, GCP auto-detect, OOM retry ladder, time guard,
+NOT yet tested on Kaggle: camera+sun -> camera fallback, GCP auto-detect, OOM retry ladder (OOM DETECTION confirmed
+2026-12-05; retry 1 was broken by --pc-tile, fixed in 7j), time guard,
 geoid correction (needs RTK data), CPU path in final form, 7z/rar/tar, Kaggle-dataset input.
 
 ## 7b. Changes after the first v2 test (2026-11-30, NOT yet run on Kaggle)
@@ -240,6 +243,18 @@ geoid correction (needs RTK data), CPU path in final form, 7z/rar/tar, Kaggle-da
   tokens split on whitespace/commas/quotes (" ' “ ” ‘ ’ ` < >), https?:// URLs kept (trailing .;:)] stripped),
   drive/docs.google.com/... without scheme get https://, other words ignored; only words and no link = plain-English error.
   A list/tuple still works. Tested with pytest (test_link_reading_forgives_mistakes).
+
+## 7j. Memory retry fix (2026-12-06, after the 728-photo run; tested locally only)
+- ODM 3.6.2 has NO --pc-tile (checked opendm/config.py at tag v3.6.2: 91 options; OpenMVS splits scenes itself with
+  --sub-scene-area). Retry 1 = 2 jobs + --auto-boundary only.
+- Retry 2 for an OOM in mvs_texturing: 1 job (texrecon --num_threads = max-concurrency) +
+  --texturing-skip-global-seam-leveling, rerun from mvs_texturing (lower pc-quality does not shrink the mesh; going
+  back to opensfm would cost ~2 h). Rerun from mvs_texturing is safe with --optimize-disk-space: openmvs only deletes
+  scene_dense*.mvs/.ply, undistorted tracks.csv/reconstruction.json and depthmaps; texturing needs
+  undistorted/reconstruction.nvm, undistorted/images (deleted only after texturing) and the mesh;
+  scene_dense_dense_filtered.ply is kept, so the openmvs stage is skipped.
+- tests: test_only_real_odm_options_are_used: all "--x" options in string literals of the .py (not comments) must be in
+  ODM_362_OPTIONS (frozen copy of the 91 options) except tar/nvidia-smi flags. It fails on the old code (--pc-tile).
 
 ## 8. Planned test order
 1. 53-image zip, GPU (regression: expect ~0.58 px, ~39 min).
