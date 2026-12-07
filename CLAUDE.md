@@ -102,6 +102,7 @@ isometric map layers (slate, light slate, orange top) with a white survey flight
 | 1684 band img = 421 captures x 4 (G/R/RE/NIR), DJI M3M MS 2592x1944, 17 GB zip (single-file link), **v2.2 MS notebook** | Kaggle GPU | 2026-12-05: FIRST REAL MULTISPECTRAL RUN. Download 3.6 min, extract to 7.2 min. 120.7 min total (ODM 104.1, estimate 4.3 h: too high, counts band images). ODM "Reconstruction will use 421 images from auto band"; 420/421 (99.8%), 0.77 px, 1 component, 21.0 M dense pts, GSD 3.18 cm, GNSS res. 0.66 m (CE90 0.80 / LE90 0.52), area 0.154 km2, peak RAM 14/31 GB, no memory retry. RtkFlag single GPS = 1684. camera+sun calibration worked (no fallback). NDVI/NDRE/GNDVI written = band roles found in the real ODM MS ortho. QA: PASS WITH WARNINGS (only Height reference: DSM median -26.65 m). Ortho 2.9 GB float32; ndvi/ndre/gndvi ~600 MB each (float32 deflate); full JPG false colour NIR-R-G 16944x14754 (98%, 250 MP cap); output 5.2 GB. ODM report's own ortho preview shows vegetation blue (ODM band rendering, not ours) |
 | 728 img FC6310 5472x3648 (Drive folder, new STEP 1 box), **v2.3 code** | Kaggle GPU | 2026-12-05: download 3.3 min, estimate 4.6 h, balanced, --optimize-disk-space. opensfm 120.6 min (GPU only ~5 min for SIFT, RAM ≤12 GB), OpenSfM split into 3 reconstructions: 412 / 308 / 4 images. openmvs 16.7 min (GPU 83%, RAM 18 GB), meshing 4.3, mvs_texturing KILLED after ~7 min at RAM 26/31 GB (exit 137, ODM 'You ran out of memory'). Retry 1 failed at once: `run.py: error: unrecognized arguments: --pc-tile` → no outputs, 157.8 min lost. Fixed in 7j; NOT yet re-run |
 | same 53 (UAV.zip single-file link, STEP 1 box), **v2.3 code = release regression run** | Kaggle GPU | 2026-12-06: 25.6 min total (ODM 21.1; estimate 0.5 h), QUALITY auto = high (<=80 img, 31 GB), 53/53, 0.58 px (same as the 2026-11 GPU run), 1 component, 11.0 M dense pts, GSD 2.64 cm, GNSS res. 6.40 m (CE90 10.88 / LE90 2.22), peak RAM 4/31 GB, no memory retry. QA: PASS WITH WARNINGS (DSM outliers only). Full JPG 15379x16254 (88%, 250 MP cap). vari.tif 148 MB vs ortho 281 MB (0.53x: LERC works on Kaggle). Output 0.8 GB. Report: 0.101 km2, relative CE90 0.10 / LE90 0.22 m |
+| same 728 (rerun, 7j code) | Kaggle GPU | 2026-12-06: FAILED again, 336 min, no outputs. User: photos are from DIFFERENT flights. opensfm 131.5 min: Reconstruction 0 = 412 img, 1 = 312 (4 lost). openmvs 16 min, mvs_texturing OOM 3 times, always in texrecon 'Generating texture patches' (BEFORE seam leveling): 4 jobs (RAM 18+ GB), retry 1 (2 jobs + auto-boundary), retry 2 (1 job + skip seam leveling, RAM 30/31 GB). Each retry re-ran opensfm feature extraction + matching (~60 min) because --optimize-disk-space had deleted features/ and matches/. Fixed in 7k |
 Note: CE90/LE90 from ODM = residuals vs the drone's own GNSS, NOT independent accuracy.
 
 ## 7. Status of v2 (current code)
@@ -256,6 +257,21 @@ geoid correction (needs RTK data), CPU path in final form, 7z/rar/tar, Kaggle-da
   scene_dense_dense_filtered.ply is kept, so the openmvs stage is skipped.
 - tests: test_only_real_odm_options_are_used: all "--x" options in string literals of the .py (not comments) must be in
   ODM_362_OPTIONS (frozen copy of the 91 options) except tar/nvidia-smi flags. It fails on the old code (--pc-tile).
+
+## 7k. After the failed 728-photo rerun (2026-12-06, tested locally only, NOT yet run on Kaggle)
+- Read in ODM 3.6.2 source (stages/run_opensfm.py, opendm/osfm.py): --optimize-disk-space deletes opensfm/features,
+  matches, reports and tracks.csv; on ANY rerun feature_matching() sees no features/ dir and redoes detect_features +
+  match_features (~60 min for 728 photos), create_tracks too (reconstruction.json is kept, so reconstruct is skipped).
+  Now --optimize-disk-space only when n > 300 AND free /tmp < 200 GB (Kaggle reports ~2.6 TB free; 728 photos used ~30 GB).
+- 7j assumption WRONG for this case: texrecon ran out of memory in "Generating texture patches", which comes BEFORE
+  global seam leveling, so --texturing-skip-global-seam-leveling and fewer threads did not help (patches hold float
+  pixels of the whole area). Undistorted image size = ODM gsd.image_max_size: scale = smallest power of 2 >=
+  1.5 x GSD / --orthophoto-resolution, capped at 1 -> with our 1 cm and GSD > 0.33 cm images stay FULL size.
+  Retries kept (cheap now: they rerun only texturing), but they rarely help a texturing OOM.
+- explain_failure(): texturing OOM gets its own message: names RECON_PARTS ("2 separate groups of photos (412 / 312),
+  probably separate flights") and says to process each flight separately. Test: test_texturing_out_of_memory_message_names_the_flights.
+- Idea NOT done (needs a Kaggle test): ODM --split / --split-overlap (submodels textured separately), or automatic one
+  job per flight (time gaps / subfolders).
 
 ## 8. Planned test order
 1. DONE 2026-12-06: 53-image zip, GPU regression (0.58 px, 25.6 min, see section 6). v2.3.0 may be released.

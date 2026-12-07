@@ -164,6 +164,18 @@ def test_kaggle_link_box_in_a_real_notebook_kernel():
     assert "shell commands still work" in text
 
 
+def test_texturing_out_of_memory_message_names_the_flights():
+    """728-photo run (2026-12-06): texturing ran out of memory 3 times; the message must point to the real fix."""
+    g = {"RECON_PARTS": {0: 412, 1: 312}}
+    exec(re.search(r"^def explain_failure\(.*?(?=^\S)", SRC, re.S | re.M).group(0), g)
+    tail = 'Generating texture patches:\n\tRunning... Killed\n  File "/code/stages/mvstex.py", line 120\nChild returned 137\n'
+    msg = g["explain_failure"](tail, False, True)
+    assert "texturing" in msg and "412 / 312" in msg and "each flight separately" in msg
+    g["RECON_PARTS"] = {0: 700}
+    assert "separate groups" not in g["explain_failure"](tail, False, True)
+    assert "texturing" not in g["explain_failure"]("openmvs Killed\nChild returned 137\n", False, True)
+
+
 def test_link_reading_forgives_mistakes():
     read = parse_links()
     a = "https://drive.google.com/drive/folders/1AbC_d-9?usp=drive_link"

@@ -1447,8 +1447,8 @@ def odm_options(kind, n):
          f"--pc-quality {pc} --skip-3dmodel")
     if GPU:
         o += " --feature-type sift"
-    if n > 300:
-        o += " --optimize-disk-space"
+    if n > 300 and shutil.disk_usage("/tmp").free / 1e9 < 200:
+        o += " --optimize-disk-space"      # (it deletes features/matches: a memory retry then redoes ~1 h of opensfm)
     if job_meta[kind]["oblique_share"] > 0.2:
         o += " --auto-boundary"
     if kind == "ms" and job_meta[kind]["radiometric"] != "none":
@@ -1478,6 +1478,14 @@ def explain_failure(tail_txt, timed_out, oom):
     if "no space left" in t:
         return ("The disk is full. Use fewer images or split the area into parts; "
                 "EXTRA_ODM = \"--optimize-disk-space\" also helps.")
+    if oom and "mvstex" in t:
+        parts = sorted(RECON_PARTS.values(), reverse=True)
+        sep = (f" ODM found {len(parts)} separate groups of photos ({' / '.join(map(str, parts))}), "
+               "probably separate flights." if len(parts) > 1 else "")
+        return ("Out of memory while colouring the 3D model (texturing), even after the automatic retries. "
+                "This step holds the photos of the whole area at full size, so its memory grows with the number "
+                f"of photos.{sep} Process each flight separately (one Drive folder per flight, one run each), "
+                "or use fewer images.")
     if oom:
         return ("Out of memory, even after the automatic retries. Use fewer images, QUALITY = \"fast\", "
                 "or split the area into smaller parts.")
