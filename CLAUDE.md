@@ -16,7 +16,7 @@ The notebook cell is stored in this repository as `kaggle_odm_pipeline.py` (sing
 `notebook/uav_mapper_kaggle_multispectral.ipynb` (same code, MODE preset to "multispectral") are GENERATED from it: after every edit of the .py file run
 `python tools/build_notebook.py` and commit both files together.
 Public-repo files: README.md, LICENSE (MIT), NOTICE, CITATION.cff, CHANGELOG.md, CONTRIBUTING.md,
-.github/ISSUE_TEMPLATE/, tests/test_pipeline.py + .github/workflows/checks.yml (GitHub Actions: pyflakes + pytest on every push). Author: Md Sabbir Islam (ORCID 0009-0001-9474-9287, Geography and Environment, PUST);
+.github/RELEASE_NOTES.md (text of the newest release, pasted into GitHub Releases), .github/ISSUE_TEMPLATE/, tests/test_pipeline.py + .github/workflows/checks.yml (GitHub Actions: pyflakes + pytest on every push). Author: Md Sabbir Islam (ORCID 0009-0001-9474-9287, Geography and Environment, PUST);
 public repo github.com/Sabbir0Sojib/UAV-Mapper (default branch main). README style (user's choice): short and clean, centered header (.github/assets/logo.svg, title,
 one-line tagline, Open in Kaggle/Colab shields badges, icon row = .github/assets/platforms.svg
 (Kaggle + Colab tiles drawn in skillicons style, Simple Icons CC0 paths; skillicons.dev has no Kaggle/Colab)
