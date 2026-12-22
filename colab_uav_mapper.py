@@ -16,10 +16,10 @@
 #             Colab: a folder path in your mounted Drive also works, e.g. "/content/drive/MyDrive/flight1".
 #             Share as "Anyone with the link". A file named gcp_list.txt (ODM format) is used automatically.
 DRIVE_LINK       = ""
-PROJECT_NAME     = "my_survey"   # name of the output folder
+PROJECT_NAME     = "my_survey"   # name of the output folder (if it already holds maps, a number is added: my_survey_2)
 MODE             = "auto"        # "auto" = every image type found | "rgb" | "multispectral"
 QUALITY          = "auto"        # "auto" | "fast" | "balanced" | "high"
-HEIGHT_REF       = "auto"        # "auto" (ellipsoid if RTK detected) | "ellipsoid" | "msl" (only if you know it)
+HEIGHT_REF       = "auto"        # "auto" (GCP heights if a GCP file is used, ellipsoid if RTK) | "ellipsoid" | "msl" (only if you know it)
 RADIOMETRIC      = "auto"        # multispectral: "auto" | "camera+sun" | "camera" | "none"
 ODM_BUILD        = "tested"      # "tested" = exact ODM build validated with this notebook | "latest"
 EXTRA_ODM        = ""            # optional extra ODM options
@@ -60,7 +60,19 @@ ON_KAGGLE = os.path.isdir("/kaggle/working")
 ON_COLAB = not ON_KAGGLE and ("COLAB_RELEASE_TAG" in os.environ or os.path.isdir("/content/sample_data"))
 PLATFORM = "Kaggle" if ON_KAGGLE else ("Colab" if ON_COLAB else "Linux")
 OUT_ROOT = "/kaggle/working" if ON_KAGGLE else ("/content" if ON_COLAB else os.path.expanduser("~"))
-WORK = f"{OUT_ROOT}/{PROJECT_NAME}"
+def has_maps(folder):
+    return any(glob.glob(f"{glob.escape(folder)}/{k}/{f}") for k in ("rgb", "ms") for f in ("*.tif", "*.laz"))
+
+def free_folder(folder):
+    """The folder itself, or folder_2, folder_3... if it already holds maps: old results are never overwritten."""
+    n, out = 2, folder
+    while has_maps(out):
+        out, n = f"{folder}_{n}", n + 1
+    return out
+WORK = free_folder(f"{OUT_ROOT}/{PROJECT_NAME}")
+if os.path.basename(WORK) != PROJECT_NAME:
+    print(f'NOTE: "{PROJECT_NAME}" already holds maps, so this run is saved as "{os.path.basename(WORK)}".')
+    PROJECT_NAME = os.path.basename(WORK)
 os.makedirs(WORK, exist_ok=True)
 _LOG = open(f"{WORK}/pipeline_log.txt", "a")
 
@@ -140,6 +152,11 @@ if ON_COLAB:
                 step("   Google Drive connected: results will also be copied to MyDrive/UAV_Mapper/")
         except Exception as e:
             step(f"   Google Drive not connected ({str(e)[:80]}); results stay in /content only.")
+if ON_KAGGLE:
+    old_gb = int(sh("du -sb /kaggle/working 2>/dev/null | cut -f1") or 0) / 1e9
+    if old_gb > 10:
+        step(f"   WARNING: /kaggle/working already holds {old_gb:.0f} of 20 GB (old results). This run may not fit: "
+             "download old results and delete their folders first.")
 manifest["hardware"] = {"gpu": gpu_name, "cpu_cores": os.cpu_count(), "ram_gb": RAM_GB}
 
 # ═════════════ 1) Get the images (folders, archives, single files, or Kaggle dataset) ═════════════
@@ -627,18 +644,31 @@ ACCEPT = ", ".join(["application/vnd.oci.image.index.v1+json",
 _tok = {"t": None}
 
 def reg_get(path, stream=False):
-    """Docker Hub registry request; refreshes the access token when it expires."""
-    for attempt in range(4):
-        if attempt or not _tok["t"]:
-            _tok["t"] = requests.get("https://auth.docker.io/token", timeout=60, params={
-                "service": "registry.docker.io", "scope": f"repository:{REPO}:pull"}).json()["token"]
-        r = requests.get(f"{REG}/{path}", stream=stream, timeout=300,
-                         headers={"Authorization": f"Bearer {_tok['t']}", "Accept": ACCEPT})
-        if r.status_code == 401:
+    """Docker Hub registry request; refreshes the access token and tries again after short network problems."""
+    problem = ""
+    for attempt in range(7):
+        if attempt > 1:                                   # the first repeat is immediate (expired access token)
+            time.sleep(min(60, 5 * 2 ** (attempt - 2)))
+        try:
+            if not _tok["t"]:
+                t = requests.get("https://auth.docker.io/token", timeout=60, params={
+                    "service": "registry.docker.io", "scope": f"repository:{REPO}:pull"})
+                _tok["t"] = t.json()["token"]
+            r = requests.get(f"{REG}/{path}", stream=stream, timeout=300,
+                             headers={"Authorization": f"Bearer {_tok['t']}", "Accept": ACCEPT})
+        except (requests.RequestException, ValueError, KeyError) as e:
+            problem = f"{type(e).__name__}: {str(e)[:100]}"
             continue
-        r.raise_for_status()
+        if r.status_code == 401:
+            _tok["t"] = None
+        if r.status_code in (401, 408, 429) or r.status_code >= 500:
+            problem = f"HTTP {r.status_code}" + (" (too many downloads from this address)" if r.status_code == 429 else "")
+            r.close()
+            continue
+        r.raise_for_status()                              # e.g. 404: this build does not exist
         return r
-    r.raise_for_status()
+    raise RuntimeError(f"Could not download OpenDroneMap from Docker Hub after several tries ({problem}). "
+                       "This is a temporary internet problem, not a problem with your photos: run again later.")
 
 def resolve_manifest(ref):
     r = reg_get(f"manifests/{ref}")
@@ -690,24 +720,29 @@ if not os.path.exists(UNPACKED):
     os.makedirs(LAY, exist_ok=True)
     try:
         digest, m = resolve_manifest(REF)
-    except Exception as e:
-        if REF == TAG:
+    except requests.HTTPError as e:                       # only if Docker Hub says that this build does not exist
+        if REF == TAG or e.response is None or e.response.status_code != 404:
             raise
         step(f"   WARNING: the tested ODM build is no longer available ({str(e)[:80]}); using the current '{TAG}' build")
         digest, m = resolve_manifest(TAG)
     open(DIG, "w").write(str(digest))
     for i, l in enumerate(m["layers"], 1):
         path = f"{LAY}/layer{i:02d}.tar.gz"
-        for attempt in range(3):
+        for attempt in range(5):
             hsh = hashlib.sha256()
-            with reg_get(f"blobs/{l['digest']}", stream=True) as rr, open(path, "wb") as f:
-                for chunk in rr.iter_content(8 << 20):
-                    f.write(chunk); hsh.update(chunk)
-            if "sha256:" + hsh.hexdigest() == l["digest"]:
-                break
-            step(f"   layer {i}: checksum mismatch, downloading again...")
+            try:
+                with reg_get(f"blobs/{l['digest']}", stream=True) as rr, open(path, "wb") as f:
+                    for chunk in rr.iter_content(8 << 20):
+                        f.write(chunk); hsh.update(chunk)
+                if "sha256:" + hsh.hexdigest() == l["digest"]:
+                    break
+                step(f"   layer {i}: checksum mismatch, downloading again...")
+            except requests.RequestException as e:        # connection lost in the middle of the file
+                step(f"   layer {i}: connection lost ({type(e).__name__}), downloading again...")
+                time.sleep(10 * (attempt + 1))
         else:
-            raise RuntimeError(f"ODM layer {i} failed checksum verification 3 times.")
+            raise RuntimeError(f"ODM layer {i} could not be downloaded correctly after 5 tries. "
+                               "This is a temporary internet problem: run again later.")
     cfg_bytes = reg_get(f"blobs/{m['config']['digest']}").content
     if "sha256:" + hashlib.sha256(cfg_bytes).hexdigest() != m["config"]["digest"]:
         raise RuntimeError("ODM configuration failed checksum verification.")
@@ -1165,6 +1200,7 @@ def stats_get(d, *paths):
             return cur
     return None
 
+DRIVE_OUT = {}                    # the Drive folder of this run, chosen at the first copy
 def save_to_drive():
     """Colab: copy the results folder to MyDrive/UAV_Mapper (Colab deletes /content on disconnect)."""
     if not (ON_COLAB and SAVE_TO_DRIVE and os.path.isdir("/content/drive/MyDrive")):
@@ -1177,15 +1213,19 @@ def save_to_drive():
             pass
         return shutil.copy2(src, dst)
     try:
-        shutil.copytree(WORK, f"/content/drive/MyDrive/UAV_Mapper/{PROJECT_NAME}", dirs_exist_ok=True,
-                        copy_function=copy_if_changed)
+        if "path" not in DRIVE_OUT:                       # never overwrite the maps of an earlier survey
+            DRIVE_OUT["path"] = free_folder(f"/content/drive/MyDrive/UAV_Mapper/{PROJECT_NAME}")
+            step(f"   Google Drive folder for this run: MyDrive/UAV_Mapper/{os.path.basename(DRIVE_OUT['path'])}")
+        shutil.copytree(WORK, DRIVE_OUT["path"], dirs_exist_ok=True, copy_function=copy_if_changed)
         return True
     except Exception as e:
         step(f"   Could not copy results to Google Drive: {str(e)[:100]}")
         return False
 
 def working_gb():
-    return sum(os.path.getsize(os.path.join(dp, f)) for dp, _, fs in os.walk(WORK) for f in fs) / 1e9
+    root = OUT_ROOT if ON_KAGGLE else WORK                # Kaggle's 20 GB limit counts everything in /kaggle/working
+    return sum(os.path.getsize(os.path.join(dp, f)) for dp, _, fs in os.walk(root) for f in fs
+               if os.path.exists(os.path.join(dp, f))) / 1e9
 
 # ═════════════ Post-processing + verification for one job ═════════════
 def postprocess(kind, OUT, items, run):
@@ -1201,7 +1241,11 @@ def postprocess(kind, OUT, items, run):
     rtk_share = (flags.get(50, 0) + flags.get(34, 0)) / max(1, n_all)
     float_share = flags.get(34, 0) / max(1, n_all)
     step(f"   RTK status: {rtk_txt}")
-    href = HEIGHT_REF if HEIGHT_REF != "auto" else ("ellipsoid" if rtk_share > 0.5 else "as_recorded")
+    href = HEIGHT_REF if HEIGHT_REF != "auto" else (
+        "gcp" if run["gcp"] else ("ellipsoid" if rtk_share > 0.5 else "as_recorded"))
+    if href == "gcp":                                     # ODM fits the model to the GCPs: no geoid correction on top
+        step("   Heights follow your GCP file, so no sea-level correction is applied. "
+             'If your GCP heights are ellipsoidal (GNSS heights), set HEIGHT_REF = "ellipsoid".')
     summary.update(rtk_status=rtk_txt, height_reference=href)
 
     # b) Sea-level DSM/DTM if heights are ellipsoidal (geoid grid over the whole site)
@@ -1225,6 +1269,8 @@ def postprocess(kind, OUT, items, run):
         height_label = "WGS84 ellipsoidal height"
     elif href == "msl":
         height_label = "height above sea level (as stated by user)"
+    elif href == "gcp":
+        height_label = "height in the height system of the GCP file"
     else:
         height_label = "height as recorded by the drone (vertical datum not verified)"
     summary["height_label"] = height_label
@@ -1328,7 +1374,9 @@ def postprocess(kind, OUT, items, run):
     if comps is not None:
         add("Single connected model", "PASS" if comps == 1 else "WARN",
             f"{comps} component(s)" + (f" (images per part: {', '.join(map(str, parts))})" if len(parts) > 1 else "")
-            + (f"; small parts are placed only by GPS and may be less accurate ({HINT})" if comps != 1 else ""))
+            + ("" if comps == 1 else "; with a GCP file the drone's GPS is not used, so a part without control points can have a "
+               "WRONG position and size: process each flight separately" if run["gcp"] else
+               f"; small parts are placed only by GPS and may be less accurate ({HINT})"))
     else:
         missing("Single connected model")
     if reproj is not None:
@@ -1365,7 +1413,11 @@ def postprocess(kind, OUT, items, run):
             f"lowest point {holes:.1f} m below the 1st percentile, highest {spikes:.1f} m above the 99th"
             + ("; often water, edges or sky: mask them" if holes > 10 or spikes > 10 else ""))
     low = [d_ for d_, st_ in dem_stats.items() if st_["median"] < -5]
-    if low and not geoid and href != "ellipsoid":
+    if low and href == "gcp":
+        add("Height reference", "WARN",
+            f"{low[0].upper()} median height is {dem_stats[low[0]]['median']} m, below sea level: your GCP heights may be "
+            'ellipsoidal (GNSS heights). If so, set HEIGHT_REF = "ellipsoid" to get sea-level heights')
+    elif low and not geoid and href != "ellipsoid":
         add("Height reference", "WARN",
             f"{low[0].upper()} median height is {dem_stats[low[0]]['median']} m, below sea level: the drone's recorded "
             "altitude is not the true elevation here. Height differences inside the map (buildings, trees) are fine; "
@@ -1416,6 +1468,10 @@ def postprocess(kind, OUT, items, run):
                  f"{geoid} geoid (N = {Nrange[0]:.2f} to {Nrange[1]:.2f} m, bilinear interpolation on a 17x17 grid).")
     elif href == "ellipsoid":
         h_txt = "Elevations are WGS84 ellipsoidal heights."
+    elif href == "gcp":
+        h_txt = "Elevations are in the height system of the ground control points (gcp_list.txt)."
+    elif href == "msl":
+        h_txt = "Elevations are heights above sea level, as stated by the user; the vertical datum was not verified."
     else:
         h_txt = "Elevations are reported as recorded by the drone; the vertical datum was not independently verified."
     rad_txt = (f" Multispectral images were radiometrically corrected in OpenDroneMap "
@@ -1455,8 +1511,8 @@ def odm_options(kind, n):
          f"--pc-quality {pc} --skip-3dmodel")
     if GPU:
         o += " --feature-type sift"
-    if n > 300 and shutil.disk_usage("/tmp").free / 1e9 < 200:
-        o += " --optimize-disk-space"      # (it deletes features/matches: a memory retry then redoes ~1 h of opensfm)
+    if n > 300:                            # (always: the free disk space that Kaggle reports may not be usable)
+        o += " --optimize-disk-space"
     if job_meta[kind]["oblique_share"] > 0.2:
         o += " --auto-boundary"
     if kind == "ms" and job_meta[kind]["radiometric"] != "none":
@@ -1469,6 +1525,79 @@ def lower_opt(o, flag):
     if m and m.group(1) in levels[:-1]:
         return o.replace(f"{flag} {m.group(1)}", f"{flag} {levels[levels.index(m.group(1)) + 1]}")
     return o
+
+def keep_finished_stages(P, rerun):
+    """--optimize-disk-space deletes the features, matches and tracks when the opensfm stage is finished. On a retry
+    ODM 3.6.2 only looks whether they exist, and would spend about 1 h making them again although no later stage
+    reads them. Empty placeholders make it skip that work. Returns True if finished work is kept."""
+    O, st = f"{P}/opensfm", STAGES.index(rerun)
+    done = [f"{O}/reconstruction.json", f"{O}/stats/stats.json", f"{O}/undistorted/reconstruction.nvm"]
+    if st <= STAGES.index("opensfm") or not all(os.path.isfile(f) for f in done):
+        return False
+    for d in ("features", "matches"):
+        os.makedirs(f"{O}/{d}", exist_ok=True)
+    empty = [f"{O}/tracks.csv"]
+    dense, cloud = f"{P}/openmvs/scene_dense_dense_filtered.ply", f"{P}/odm_filterpoints/point_cloud.ply"
+    if st > STAGES.index("odm_georeferencing") and os.path.isfile(f"{P}/odm_georeferencing/odm_georeferenced_model.laz"):
+        empty += [f"{O}/reconstruction.ply", dense, cloud,        # the .laz replaces all of these
+                  f"{P}/odm_meshing/odm_25dmesh.ply", f"{P}/odm_meshing/odm_mesh.ply"]
+    elif st > STAGES.index("odm_filterpoints") and os.path.isfile(cloud):
+        empty += [f"{O}/reconstruction.ply", dense]               # the filtered point cloud replaces these
+    for f in empty:
+        if not os.path.exists(f):
+            os.makedirs(os.path.dirname(f), exist_ok=True)
+            open(f, "w").close()
+    return True
+
+def gcp_rows(path, photos):
+    """Read a GCP file. Photos of several flights get a folder code in their name: use the new names here too.
+    photos: all photos of this type; only those in the job have an "odm_name". Returns the lines, the control points
+    {(x, y, z): {photo name: folder}} and the number of lines whose photo name fits several flights."""
+    by_name = {}
+    for x in photos:
+        for nm in {x.get("odm_name"), os.path.basename(x["path"])} - {None}:
+            by_name.setdefault(nm, []).append(x)
+    lines = open(path, encoding="utf-8", errors="ignore").read().replace("\ufeff", "").strip().splitlines()
+    out, points, unclear = lines[:1], {}, 0
+    for line in lines[1:]:
+        r = line.split()
+        if len(r) < 6 or r[0].startswith("#"):
+            continue
+        fits = by_name.get(r[5], [])
+        # a GCP file inside a flight's folder belongs to that flight, also if this flight was set aside
+        fits = [x for x in fits if x["path"].startswith(os.path.dirname(path) + os.sep)] or fits
+        fits = [x for x in fits if "odm_name" in x] or fits      # e.g. small copies with the same names are set aside
+        if len(fits) > 1:
+            unclear += 1
+        elif fits and "odm_name" in fits[0]:
+            nm = fits[0]["odm_name"]
+            out.append(" ".join(r[:5] + [nm] + r[6:]))
+            points.setdefault(tuple(r[:3]), {})[nm] = os.path.dirname(fits[0]["path"])
+    return out, points, unclear
+
+def choose_gcp(files, photos, items, clash):
+    """The GCP file with the most usable control points (each marked in 2 or more photos), or None. With a GCP file ODM
+    ignores the drone's GPS, so a file with too few points, or with none for one of the flights, would spoil the map."""
+    best, notes = None, []
+    for path in files:
+        name = os.path.relpath(path, IMG_DIR)
+        rows, points, unclear = gcp_rows(path, photos)
+        def usable(folder=None):
+            return sum(sum(f == folder or folder is None for f in seen.values()) >= 2 for seen in points.values())
+        if not points and not unclear:
+            notes.append(f"{name}: its image names don't match this job's photos")
+        elif clash and (unclear or any(usable(f) < 3 for f in {os.path.dirname(x["path"]) for x in items})):
+            notes.append(f"{name}: several folders (flights) have photos with the same names, and the file does not clearly "
+                         "give at least 3 control points for each one. Process each flight separately with its own gcp_list.txt")
+        elif usable() < 3:
+            notes.append(f"{name}: only {usable()} usable control point(s); at least 3 are needed, each marked in 2 or more photos")
+        elif best and best[2] >= usable():
+            notes.append(f"{name}: only one GCP file can be used, and another one has as many or more points")
+        else:
+            if best:
+                notes.append(f"{os.path.relpath(best[0], IMG_DIR)}: only one GCP file can be used, and another one has more points")
+            best = (path, rows, usable())
+    return best, notes
 
 def monitor(ev):
     while not ev.wait(300):
@@ -1575,7 +1704,7 @@ for ji, kind in enumerate(jobs):
     name = f"{PROJECT_NAME}_{kind}"
     P, OUT = f"{ROOT}/datasets/{name}", f"{WORK}/{kind}"
     img_dst = f"{P}/images"
-    shutil.rmtree(P, ignore_errors=True)                 # start clean: no photos or results left from an earlier run
+    shutil.rmtree(f"{ROOT}/datasets", ignore_errors=True)   # start clean: no photos or results left from an earlier run
     os.makedirs(img_dst, exist_ok=True); os.makedirs(OUT, exist_ok=True)
 
     # Link images; if names repeat (several flights), add a code for each source folder
@@ -1597,17 +1726,18 @@ for ji, kind in enumerate(jobs):
 
     # Ground control points: use a gcp_list.txt whose image names match this job's photos
     gcp_used = None
-    names_set = {x["odm_name"] for x in items}
-    for gp in gcp_files:
-        rows = [l.split() for l in open(gp, errors="ignore").read().splitlines()[1:]
-                if l.strip() and not l.lstrip().startswith("#")]
-        if any(len(r) >= 6 and r[5] in names_set for r in rows):
-            shutil.copy(gp, f"{P}/gcp_list.txt")
-            gcp_used = os.path.relpath(gp, IMG_DIR)
-            step(f"   Ground control points: using {gcp_used} ({len(rows)} measurements)")
-            break
-    if gcp_files and not gcp_used:
-        step("   WARNING: gcp_list.txt found, but its image names don't match this job's photos; GCPs not used.")
+    if gcp_files and "--use-exif" in EXTRA_ODM:
+        step("   NOTE: the GCP file is ignored because EXTRA_ODM contains --use-exif.")
+    elif gcp_files:
+        best, notes = choose_gcp(gcp_files, [x for x in info if x["kind"] == kind], items, clash)
+        for note in notes:
+            step(f"   WARNING: GCP file not used: {note}.")
+        if best:
+            open(f"{P}/gcp_list.txt", "w").write("\n".join(best[1]) + "\n")
+            gcp_used = os.path.relpath(best[0], IMG_DIR)
+            step(f"   Ground control points: using {gcp_used} ({best[2]} points, {len(best[1]) - 1} measurements)")
+        else:
+            step("   No ground control points are used: the position comes from the drone's GPS.")
 
     # Metadata check with ODM's own reader (fails fast instead of hours later)
     res = sh(f"/tmp/odm_run.sh 'cd /code && python3 /tmp/exiftest.py /datasets/{name} 2>&1 | tail -2'")
@@ -1672,16 +1802,21 @@ for ji, kind in enumerate(jobs):
             if rerun == "openmvs" and stage != "openmvs" and "--optimize-disk-space" in base_opts:
                 rerun = "opensfm"         # --optimize-disk-space already deleted the files OpenMVS needs
         opts = f"{base_opts}{extra} --rerun-from {rerun}"
+        if "--optimize-disk-space" in base_opts:
+            keep_finished_stages(P, rerun)
         time.sleep(10)
         how = ("no colour balancing between photos" if "seam-leveling" in extra else "lower quality") \
             if retries == 2 else "auto-boundary"
         step(f"   OUT OF MEMORY during '{stage}'. Retry {retries}/2 from '{rerun}' with less memory "
              f"(parallel jobs {conc}, {how})...")
+    why = None
     if code != 0:
-        step("   WHY IT STOPPED: " + explain_failure("".join(tail), timed_out, oom))
+        why = explain_failure("".join(tail), timed_out, oom)
+        step("   WHY IT STOPPED: " + why)
         step("   ---- last 60 log lines ----\n" + "".join(tail))
 
     # Copy the outputs
+    copy_error = None
     for rel_path, out_name in [("odm_orthophoto/odm_orthophoto.tif", "odm_orthophoto.tif"),
                                ("odm_dem/dsm.tif", "dsm.tif"), ("odm_dem/dtm.tif", "dtm.tif"),
                                ("odm_report/report.pdf", "report.pdf"),
@@ -1689,7 +1824,15 @@ for ji, kind in enumerate(jobs):
                                ("odm_report/stats.json", "stats.json"),
                                ("opensfm/stats/stats.json", "stats_opensfm.json")]:
         if os.path.exists(f"{P}/{rel_path}"):
-            shutil.copy(f"{P}/{rel_path}", f"{OUT}/{out_name}")
+            try:
+                shutil.copy(f"{P}/{rel_path}", f"{OUT}/{out_name}")
+            except OSError as e:
+                if os.path.exists(f"{OUT}/{out_name}"):
+                    os.remove(f"{OUT}/{out_name}")        # never leave half a map
+                copy_error = (f"{out_name} could not be saved ({e.strerror}). The output folder is probably full. "
+                              f"The finished maps are still in {P} until you run the program again: "
+                              "delete old results, then copy them from there.")
+                step("   ERROR: " + copy_error)
 
     hp = hashlib.sha256()
     for fn_ in sorted(os.listdir(img_dst)):
@@ -1704,16 +1847,20 @@ for ji, kind in enumerate(jobs):
     summary = {"job": label, "images": n_used, "processed_images_sha256": hp.hexdigest(),
                "images_set_aside": set_aside, "options_final": opts, "parallel_jobs_final": conc,
                "memory_retries": retries, "radiometric_fallback": rad_fallback, "gcp_file": gcp_used,
-               "odm_exit_code": code, "timed_out": timed_out, "processing_minutes": round(job_min, 1)}
-    if code == 0:
+               "odm_exit_code": code, "failure_reason": why or copy_error, "timed_out": timed_out, "processing_minutes": round(job_min, 1)}
+    if code == 0 and not copy_error:
         try:
             step("   Creating outputs and verifying...")
             summary.update(postprocess(kind, OUT, items, run))
         except Exception:
+            summary["failure_reason"] = "The maps were made, but the previews or the quality check stopped with an error."
             step("   Post-processing error (ODM outputs are still saved):\n" + traceback.format_exc())
     json.dump(summary, open(f"{OUT}/run_info.json", "w"), indent=2, default=str)
     results.append(summary)
     save_manifest()
+    if copy_error:                                       # keep the finished maps in P; a next job would delete them
+        save_to_drive()
+        break
     shutil.rmtree(P, ignore_errors=True)                 # free disk for the next job
     if ji < len(jobs) - 1:                               # raw photos of this job are no longer needed
         if os.path.exists(SENTINEL):
@@ -1748,11 +1895,22 @@ manifest.json    = input fingerprint, ODM image ID, hardware, package versions, 
 pipeline_log.txt = full log of this run
 """)
 step("\n" + "═" * 70)
+def result_line(r):
+    if "skipped" in r:
+        txt = f"skipped ({r['skipped']})"
+    else:
+        txt = f"{r.get('processing_minutes')} min | memory retries: {r.get('memory_retries', 0)}"
+        if r.get("odm_exit_code"):
+            txt = f"FAILED, the maps are missing or incomplete | {txt}\n   WHY: {r.get('failure_reason')}"
+        elif "qa_overall" not in r:
+            txt = f"FINISHED WITH AN ERROR | {txt}\n   WHY: {r.get('failure_reason')}"
+        else:
+            txt = f"QA: {r['qa_overall']} | {txt}"
+    return f"{r['job']:14s} → {txt}"
 for r in results:
-    step(f"{r['job']:14s} → " + (f"skipped ({r['skipped']})" if "skipped" in r
-                                  else f"QA: {r.get('qa_overall', 'n/a')} | {r.get('processing_minutes')} min"
-                                       f" | memory retries: {r.get('memory_retries', 0)}"))
-step(f"All results are in {WORK}  (total {mins():.1f} min)")
+    step(result_line(r))
+step((f"Logs and any finished files are in {WORK}" if any("skipped" not in r and (r.get("odm_exit_code") or "qa_overall" not in r) for r in results)
+      else f"All results are in {WORK}") + f"  (total {mins():.1f} min)")
 for dp, _, files in sorted(os.walk(WORK)):
     for f in sorted(files):
         step(f"   {os.path.relpath(os.path.join(dp, f), WORK):38s} {os.path.getsize(os.path.join(dp, f)) / 1e6:9.1f} MB")
@@ -1764,7 +1922,8 @@ if ON_COLAB and SAVE_TO_DRIVE:
         try:
             from google.colab import drive
             drive.flush_and_unmount()                     # returns only when every file is uploaded
-            step(f"   ✓ Saved to Google Drive: MyDrive/UAV_Mapper/{PROJECT_NAME}. You can close this tab now.")
+            step(f"   ✓ Saved to Google Drive: MyDrive/UAV_Mapper/{os.path.basename(DRIVE_OUT['path'])}. "
+                 "You can close this tab now.")
         except Exception as e:
             step(f"   Could not confirm the Google Drive upload ({str(e)[:80]}). Check MyDrive/UAV_Mapper/"
-                 f"{PROJECT_NAME} before closing this tab.")
+                 f"{os.path.basename(DRIVE_OUT['path'])} before closing this tab.")

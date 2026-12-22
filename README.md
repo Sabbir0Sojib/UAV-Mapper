@@ -64,7 +64,7 @@ STEP 2 is the program: nothing needs to be changed there. Set `CHECK_ONLY = True
 | `DRIVE_LINK` | `""` | In the STEP 1 box: Drive link, several links (one per line), Drive folder path (Colab), or empty for a Kaggle dataset |
 | `MODE` | `auto` | `rgb`, `multispectral` |
 | `QUALITY` | `auto` | `fast`, `balanced`, `high` |
-| `HEIGHT_REF` | `auto` | `ellipsoid`, `msl` |
+| `HEIGHT_REF` | `auto` | `ellipsoid` (also for ellipsoidal GCP heights), `msl` |
 | `RADIOMETRIC` | `auto` | `camera+sun`, `camera`, `none` |
 | `EXTRA_ODM` | `""` | Any [OpenDroneMap option](https://docs.opendronemap.org/arguments/) |
 | `CHECK_ONLY` | `False` | `True` checks input only |

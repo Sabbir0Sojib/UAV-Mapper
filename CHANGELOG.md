@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.3.1 (2026-12-22)
+
+Bug fixes from a full code review. Every fix has an automatic test; not yet run on Kaggle or Colab.
+
+**Fixed**
+- **Heights with RTK photos and a GCP file:** the sea-level (geoid) correction was applied on top of the GCP heights, which could shift them by tens of metres. Heights now follow the GCP file. If your GCP heights are ellipsoidal, set `HEIGHT_REF = "ellipsoid"`
+- **Old results are never overwritten:** if a folder already holds maps, the new run is saved as `my_survey_2`, `my_survey_3`... (Colab: also in Google Drive, where a second survey used to replace the first one)
+- GCP file with photos of several flights: the photo names in the file now follow the renamed photos. A GCP file is used only with at least 3 control points, each marked in 2 or more photos (and for every flight, if photo names repeat); otherwise the log says why and the drone's GPS is used
+- A short internet problem no longer switches to an untested OpenDroneMap build, and a lost connection during the OpenDroneMap download is repeated instead of stopping the run
+- A failed run now says **FAILED** and the reason in the last lines
+- Memory retries no longer repeat about 1 hour of finished work (728-photo run); out-of-memory during texturing gets its own message, which names separate flights
+
 ## 2.3.0 (2026-12-06)
 
 First real multispectral run: DJI Mavic 3M, 421 captures (1684 band images), Kaggle, 2 h 1 min. Regression run with this version: 53 photos, Kaggle GPU, 26 min, 0.58 px (same as before).

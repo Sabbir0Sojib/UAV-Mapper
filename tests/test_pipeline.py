@@ -6,18 +6,23 @@ OpenDroneMap itself only runs on Kaggle or Colab, so these tests check everythin
 - the output step (previews, full JPG, VARI / NDVI / NDRE / GNDVI, QA report, Methods draft)
   on small synthetic orthophotos and elevation models that look like OpenDroneMap's outputs.
 """
+import glob
+import hashlib
 import json
 import os
 import pathlib
 import re
 import shutil
+import textwrap
 import time
+import types
 from collections import Counter
 
 import numpy as np
 import pytest
 import rasterio
 import rasterio.transform
+import requests
 from PIL import Image
 from rasterio.enums import ColorInterp
 from rasterio.transform import from_origin
@@ -282,7 +287,7 @@ def pipe(tmp_path_factory):
     import pyproj
     g = dict(np=np, os=os, re=re, json=json, time=time, shutil=shutil, rasterio=rasterio, Image=Image,
              pyproj=pyproj, Counter=Counter, RAM_GB=31, PREVIEW_PX=600, PROJECT_NAME="test", WORK=str(work),
-             ON_COLAB=False, SAVE_TO_DRIVE=False, HEIGHT_REF="auto", GPU=True, PLATFORM="Kaggle",
+             ON_KAGGLE=False, ON_COLAB=False, SAVE_TO_DRIVE=False, HEIGHT_REF="auto", GPU=True, PLATFORM="Kaggle",
              gpu_name="Tesla T4", ODM_VERSION="3.6.2", ODM_DIGEST="sha256:test",
              step=lambda m: None, fmt=lambda v, f="{:.2f}", none="n/a": none if v is None else f.format(v),
              job_meta={"rgb": {"label": "RGB", "oblique_share": 0.0, "camera": "test camera", "size": (4000, 3000)},
@@ -425,3 +430,257 @@ def test_band_names(pipe):
     role = pipe["band_role"]
     assert [role(n) for n in ["NIR", "Red", "RedEdge", "Green", "Blue", "Alpha", "", None, "Panchro"]] == \
         ["nir", "red", "re", "green", "blue", "alpha", None, None, None]
+
+
+# ─────────────── bugs found in the code review of 2026-12-22 ───────────────
+
+def functions(*names, **g):
+    """Single functions of the notebook, with stand-ins for the rest of the run."""
+    g = {"os": os, "re": re, "glob": glob, "shutil": shutil, "json": json, **g}
+    for name in names:
+        exec(re.search(rf"^def {name}\(.*?(?=^[^\s#)])", SRC, re.S | re.M).group(0), g)
+    return g
+
+
+def test_gcp_heights_are_not_geoid_corrected(pipe, tmp_path, monkeypatch):
+    monkeypatch.setitem(pipe, "geoid_grid", lambda path, n=17: (np.full((n, n), -50.0), "EGM2008", "test"))
+
+    def run(name, rtk, gcp, height_ref="auto", median=12.0, parts=(53,)):
+        out = tmp_path / name
+        out.mkdir()
+        monkeypatch.setitem(pipe, "HEIGHT_REF", height_ref)
+        rng = np.random.default_rng(3)
+        make_rgb(out, rng)
+        write_dems(out, rng, median=median)
+        write_stats(out, 53, 53)
+        info = {**run_info(53), "gcp": gcp, "recon_parts": list(parts)}
+        s = pipe["postprocess"]("rgb", str(out), [{"rtk": rtk}] * 53, info)
+        return s, (out / "dsm_msl_egm2008.tif").exists(), qa_lines(out), \
+            (out / "methods_draft.md").read_text(encoding="utf-8")
+    s, corrected, qa, methods = run("rtk_gcp", 50, "gcp_list.txt")
+    assert not corrected and "GCP file" in s["height_label"] and "Height reference" not in qa
+    assert "height system of the ground control points" in methods
+    assert "GCP file" in run("gcp", 16, "gcp_list.txt")[0]["height_label"]
+    assert run("rtk", 50, None)[1], "RTK without GCPs still gets sea-level heights"
+    assert run("ellipsoidal_gcp", 16, "gcp_list.txt", "ellipsoid")[1], "the user can say that GCP heights are ellipsoidal"
+    assert 'HEIGHT_REF = "ellipsoid"' in run("low_gcp", 16, "gcp_list.txt", median=-40.0)[2]
+    assert "WRONG position" in run("two_parts", 16, "gcp_list.txt", parts=(30, 23))[2]
+    assert "WRONG position" not in run("two_parts_gps", 16, None, parts=(30, 23))[2]
+
+
+def test_gcp_file_with_several_flights(tmp_path):
+    g = functions("gcp_rows", "choose_gcp", IMG_DIR=str(tmp_path))
+
+    def case(flights, gcp_files, aside=()):
+        """flights: {folder: photo numbers}; gcp_files: {folder: {point: photo numbers}}; aside: folders not in the job."""
+        photos = [{"path": str(tmp_path / f / f"DJI_{n:04d}.JPG")} for f, ns in flights.items() for n in ns]
+        items = [x for x in photos if os.path.basename(os.path.dirname(x["path"])) not in aside]
+        clash = len({os.path.basename(x["path"]) for x in items}) < len(items)
+        for x in items:
+            folder, name = os.path.split(x["path"])
+            x["odm_name"] = f"{os.path.basename(folder)}code_{name}" if clash else name
+        files = []
+        for f, points in gcp_files.items():
+            path = tmp_path / f / "gcp_list.txt"
+            path.parent.mkdir(exist_ok=True)
+            path.write_text("\ufeffEPSG:32646\n# comment\n" + "".join(
+                f"{p} 2 3 10 20 DJI_{n:04d}.JPG gcp{p}\n" for p, ns in points.items() for n in ns), encoding="utf-8")
+            files.append(os.path.normpath(path))
+        best, notes = g["choose_gcp"](sorted(files), photos, items, clash)
+        return best and (os.path.relpath(best[0], tmp_path), best[2], best[1]), " ".join(notes)
+    three = {1: [1, 2], 2: [3, 4], 3: [5, 6]}
+    best, notes = case({"a": range(1, 9)}, {".": three})
+    assert best[:2] == ("gcp_list.txt", 3) and not notes
+    assert best[2][:2] == ["EPSG:32646", "1 2 3 10 20 DJI_0001.JPG gcp1"]
+    best, notes = case({"a": range(1, 9)}, {".": {1: [1, 2], 2: [3, 4], 3: [5]}})      # 3rd point in 1 photo only
+    assert best is None and "only 2 usable" in notes
+    best, notes = case({"a": range(1, 9), "b": range(20, 29)}, {".": {1: [1, 2]}, "a": three})
+    assert best[0] == os.path.join("a", "gcp_list.txt") and "only 1 usable" in notes      # the better file wins
+    # several flights with the same photo names: only a file that clearly covers every flight is used
+    two = {"a": range(1, 9), "b": range(1, 40)}
+    for files in [{".": {**three, 4: [30, 31]}}, {"a": three}, {"a": three, "b": three}]:
+        best, notes = case(two, files)
+        assert best is None and "Process each flight separately" in notes
+    unique = {"a": range(1, 20), "b": range(19, 40)}                                      # only photo 19 repeats
+    best, notes = case(unique, {".": {**three, 4: [21, 22], 5: [23, 24], 6: [25, 26]}})
+    assert best[1] == 6 and "1 2 3 10 20 acode_DJI_0001.JPG gcp1" in best[2]
+    # the GCP file of a flight that was set aside is never used for the other flight's photos
+    best, notes = case({"a": range(1, 9), "b": range(1, 40)}, {"a": three}, aside=("a",))
+    assert best is None and "don't match" in notes
+    assert case({"a": range(1, 9)}, {".": {1: [90, 91]}})[0] is None
+    # small copies of the photos with the same names (set aside) must not hide the real photos
+    for place in (".", "a"):
+        best, notes = case({"a": range(1, 9), "small": range(1, 8)}, {place: three}, aside=("small",))
+        assert best[1] == 3 and len(best[2]) == 7 and not notes
+
+
+def test_old_results_are_never_overwritten(tmp_path):
+    work, drive = tmp_path / "work", tmp_path / "MyDrive"
+    drive.mkdir()
+
+    def survey(text, index=False):                        # one Colab session: same PROJECT_NAME, empty /content
+        shutil.rmtree(work, ignore_errors=True)
+        (work / "rgb").mkdir(parents=True)
+        (work / "rgb" / "odm_orthophoto.tif").write_text(text)
+        if index:
+            (work / "rgb" / "vari.tif").write_text(text)
+        src = SRC[SRC.index("DRIVE_OUT = {}"):SRC.index("def working_gb():")].replace("/content/drive/MyDrive", str(drive))
+        g = functions("has_maps", "free_folder", ON_COLAB=True, SAVE_TO_DRIVE=True, WORK=str(work),
+                      PROJECT_NAME="my_survey", step=lambda m: None)
+        exec(src, g)
+        assert g["save_to_drive"]() and g["save_to_drive"]()          # several copies in one run: same folder
+    survey("flight 1", index=True)
+    survey("flight 2")
+    base = drive / "UAV_Mapper"
+    assert sorted(p.name for p in base.iterdir()) == ["my_survey", "my_survey_2"]
+    assert (base / "my_survey" / "rgb" / "odm_orthophoto.tif").read_text() == "flight 1"
+    assert [p.name for p in (base / "my_survey_2" / "rgb").iterdir()] == ["odm_orthophoto.tif"]
+    free = functions("has_maps", "free_folder")["free_folder"]
+    assert free(str(tmp_path / "new")) == str(tmp_path / "new")
+    assert free(str(work)) == str(work) + "_2"
+
+
+class Reply:
+    def __init__(self, status=200, data=None, chunks=(), digest=None):
+        self.status_code, self.data, self.chunks = status, data or {}, chunks
+        self.headers = {"Docker-Content-Digest": digest}
+
+    def json(self):
+        return self.data
+
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            raise requests.HTTPError(f"{self.status_code}", response=self)
+
+    def close(self):
+        pass
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+    def iter_content(self, n):
+        for c in self.chunks:
+            if isinstance(c, Exception):
+                raise c
+            yield c
+
+
+def registry(answers):
+    """The Docker Hub code with prepared answers instead of the internet."""
+    log = []
+
+    def get(url, **kw):
+        if "auth.docker.io" in url:
+            return Reply(data={"token": "t"})
+        a = answers.pop(0)
+        if isinstance(a, Exception):
+            raise a
+        return a
+    fake = types.SimpleNamespace(get=get, RequestException=requests.RequestException, HTTPError=requests.HTTPError)
+    g = dict(GPU=True, ODM_BUILD="tested", requests=fake, step=log.append, hashlib=hashlib,
+             time=types.SimpleNamespace(sleep=lambda s: None))
+    exec(code_block("TESTED_GPU_DIGEST = ", "ROOT_REAL = None"), g)
+    return g, log
+
+
+def choose_build(g):
+    exec(textwrap.dedent(code_block("    try:\n        digest, m = resolve_manifest(REF)", '    open(DIG, "w")')), g)
+    return g["digest"]
+
+
+def test_network_problem_does_not_change_the_odm_build():
+    ok = Reply(data={"layers": []}, digest="sha256:tested")
+    g, log = registry([requests.ConnectionError("reset"), Reply(401), Reply(429), Reply(503), ok])
+    assert choose_build(g) == "sha256:tested" and not log
+    g, log = registry([requests.ReadTimeout("slow")] * 50)
+    with pytest.raises(RuntimeError, match="temporary internet problem"):
+        choose_build(g)
+    assert not log
+    g, log = registry([Reply(404), Reply(data={"layers": []}, digest="sha256:latest")])
+    assert choose_build(g) == "sha256:latest" and "no longer available" in log[0]     # really gone: use the newest
+
+
+def test_odm_download_continues_after_a_lost_connection(tmp_path):
+    lost = requests.exceptions.ChunkedEncodingError("Connection broken")
+    good = "sha256:" + hashlib.sha256(b"abcdef").hexdigest()
+    code = textwrap.dedent(code_block('    for i, l in enumerate(m["layers"], 1):', "    cfg_bytes = reg_get"))
+    g, log = registry([Reply(chunks=[b"abc", lost]), Reply(chunks=[b"wrong"]), Reply(chunks=[b"abc", b"def"])])
+    g.update(m={"layers": [{"digest": good}]}, LAY=str(tmp_path))
+    exec(code, g)
+    assert (tmp_path / "layer01.tar.gz").read_bytes() == b"abcdef" and len(log) == 2
+    g, log = registry([Reply(chunks=[lost]) for _ in range(9)])
+    g.update(m={"layers": [{"digest": good}]}, LAY=str(tmp_path))
+    with pytest.raises(RuntimeError, match="could not be downloaded"):
+        exec(code, g)
+
+
+def test_summary_says_failed():
+    line = functions("result_line")["result_line"]
+    base = {"job": "RGB", "processing_minutes": 328.7, "memory_retries": 2}
+    failed = line({**base, "odm_exit_code": 137, "failure_reason": "Out of memory"})
+    assert "FAILED" in failed and "WHY: Out of memory" in failed and "QA" not in failed
+    assert "FINISHED WITH AN ERROR" in line({**base, "odm_exit_code": 0, "failure_reason": "x"})
+    assert "QA: PASS | 328.7 min" in line({**base, "odm_exit_code": 0, "qa_overall": "PASS"})
+    assert "skipped (time budget)" in line({"job": "RGB", "skipped": "time budget"})
+
+
+def test_full_output_folder_keeps_the_finished_maps(tmp_path):
+    """The real end of the job loop, with a disk that is full after the first map."""
+    P, OUT, images = tmp_path / "odm", tmp_path / "out", tmp_path / "odm" / "images"
+    for f in ["odm_orthophoto/odm_orthophoto.tif", "odm_dem/dsm.tif", "images/a.jpg"]:
+        (P / f).parent.mkdir(parents=True, exist_ok=True)
+        (P / f).write_text("map")
+    OUT.mkdir()
+
+    def copy(src, dst):
+        pathlib.Path(dst).write_text("m")                 # half a file
+        if "ortho" in dst:
+            raise OSError(28, "No space left on device")
+    log, results = [], []
+    body = textwrap.dedent(code_block("    # Copy the outputs\n", "    if ji < len(jobs) - 1:"))
+    g = dict(os=os, re=re, json=json, hashlib=hashlib, P=str(P), OUT=str(OUT), img_dst=str(images), step=log.append,
+             shutil=types.SimpleNamespace(copy=copy, rmtree=shutil.rmtree), code=0, timed_out=False, retries=0, opts="--dsm",
+             n_used=1, RECON_PARTS={}, gcp_used=None, set_aside=[], label="RGB", conc=4, rad_fallback=False, why=None,
+             job_min=1.0, results=results, save_manifest=lambda: None, save_to_drive=lambda: None)
+    exec("for _ in [0]:\n" + textwrap.indent(body, "    "), g)
+    assert (P / "odm_orthophoto" / "odm_orthophoto.tif").read_text() == "map", "the only complete map must be kept"
+    assert not (OUT / "odm_orthophoto.tif").exists() and (OUT / "dsm.tif").exists()
+    assert str(P) in results[0]["failure_reason"]
+    g = functions("result_line", results=results, WORK="/w", mins=lambda: 1.0, step=log.append)
+    exec(code_block("for r in results:\n    step(result_line(r))", "for dp, _, files in sorted(os.walk(WORK)):"), g)
+    assert "FINISHED WITH AN ERROR" in log[-2] and "All results" not in log[-1]
+
+
+def test_memory_retry_keeps_finished_stages(tmp_path):
+    g = {}
+    exec(code_block("STAGES = [", "OOM_MARKERS"), g)
+    g = functions("keep_finished_stages", "odm_options", STAGES=g["STAGES"], QUALITY="auto", RAM_GB=31, GPU=True,
+                  EXTRA_ODM="", job_meta={"rgb": {"oblique_share": 0.0}})
+    assert "--optimize-disk-space" in g["odm_options"]("rgb", 301)
+    assert "--optimize-disk-space" not in g["odm_options"]("rgb", 300)
+    keep, osfm = g["keep_finished_stages"], tmp_path / "opensfm"
+    assert not keep(str(tmp_path), "mvs_texturing") and not osfm.exists()             # opensfm never finished
+    for f in ["opensfm/reconstruction.json", "opensfm/stats/stats.json", "opensfm/undistorted/reconstruction.nvm",
+              "openmvs/scene.mvs", "odm_filterpoints/point_cloud.ply"]:
+        (tmp_path / f).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / f).write_text("x")
+    assert not keep(str(tmp_path), "opensfm") and not (osfm / "features").exists()    # opensfm itself must run again
+    dense = tmp_path / "openmvs" / "scene_dense_dense_filtered.ply"
+    assert keep(str(tmp_path), "openmvs") and not dense.exists()
+    assert (osfm / "features").is_dir() and (osfm / "matches").is_dir() and (osfm / "tracks.csv").exists()
+    (osfm / "tracks.csv").write_text("real")
+    assert keep(str(tmp_path), "mvs_texturing") and dense.exists()
+    assert (osfm / "tracks.csv").read_text() == "real", "never replace a real file"
+    # after odm_georeferencing the filtered cloud and the mesh are gone too; only the .laz is needed then
+    cloud, laz = tmp_path / "odm_filterpoints" / "point_cloud.ply", tmp_path / "odm_georeferencing/odm_georeferenced_model.laz"
+    for f in (cloud, dense):
+        f.unlink()
+    assert keep(str(tmp_path), "odm_dem") and not cloud.exists()                      # no .laz: ODM must do the work
+    laz.parent.mkdir()
+    laz.write_text("x")
+    assert keep(str(tmp_path), "odm_georeferencing") and not cloud.exists()           # the .laz may be incomplete
+    assert keep(str(tmp_path), "odm_dem")
+    assert cloud.exists() and dense.exists() and (tmp_path / "odm_meshing" / "odm_25dmesh.ply").exists()

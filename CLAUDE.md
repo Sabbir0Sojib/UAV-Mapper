@@ -262,7 +262,7 @@ geoid correction (needs RTK data), CPU path in final form, 7z/rar/tar, Kaggle-da
 - Read in ODM 3.6.2 source (stages/run_opensfm.py, opendm/osfm.py): --optimize-disk-space deletes opensfm/features,
   matches, reports and tracks.csv; on ANY rerun feature_matching() sees no features/ dir and redoes detect_features +
   match_features (~60 min for 728 photos), create_tracks too (reconstruction.json is kept, so reconstruct is skipped).
-  Now --optimize-disk-space only when n > 300 AND free /tmp < 200 GB (Kaggle reports ~2.6 TB free; 728 photos used ~30 GB).
+  (The first fix, option off when > 200 GB free, was replaced in 7l: Kaggle's reported free space is not proven usable.)
 - 7j assumption WRONG for this case: texrecon ran out of memory in "Generating texture patches", which comes BEFORE
   global seam leveling, so --texturing-skip-global-seam-leveling and fewer threads did not help (patches hold float
   pixels of the whole area). Undistorted image size = ODM gsd.image_max_size: scale = smallest power of 2 >=
@@ -273,7 +273,28 @@ geoid correction (needs RTK data), CPU path in final form, 7z/rar/tar, Kaggle-da
 - Idea NOT done (needs a Kaggle test): ODM --split / --split-overlap (submodels textured separately), or automatic one
   job per flight (time gaps / subfolders).
 
+## 7l. v2.3.1: full code review, all found bugs fixed (2026-12-22, tested locally only, NOT yet run on Kaggle or Colab)
+Every item has a test at the end of tests/test_pipeline.py.
+- Heights: a GCP file (no --use-exif) → HEIGHT_REF auto = "gcp": label "height in the height system of the GCP file", NO geoid
+  step (before: RTK + GCP subtracted N on top of GCP heights). Ellipsoidal GCP heights: user sets HEIGHT_REF = "ellipsoid".
+- GCP choice (gcp_rows, choose_gcp): ODM sets bundle_use_gps: no with a GCP file, so a part without triangulated GCPs gets
+  scale 1 / shift 0. Therefore a file needs >= 3 points, each in >= 2 photos; if photo names repeat (folder codes), it must give
+  that for EVERY folder and be unambiguous, else GPS is used and the log says to process flights separately. A file inside a
+  flight's folder belongs to that flight (also when it was set aside). QA warns when a GCP run has more than one part.
+- Folders: free_folder() adds _2, _3... if rgb/ or ms/ already holds .tif/.laz (WORK, and separately the Drive folder,
+  DRIVE_OUT): the second Colab survey with the default PROJECT_NAME used to overwrite the first in MyDrive. Kaggle warns
+  when /kaggle/working already holds > 10 GB. All of ROOT/datasets is deleted before a job. A full output disk while copying
+  no longer crashes the cell (copy_error).
+- Docker Hub: reg_get repeats network errors/401/408/429/5xx (about 2 min in total); fallback to the newest build ONLY on 404;
+  a lost connection inside a layer is repeated (5 tries).
+- --optimize-disk-space is on again for every job > 300 photos. keep_finished_stages(P, rerun) makes empty placeholders
+  (features/, matches/, tracks.csv; after filterpoints also the dense cloud; after georeferencing also the filtered cloud and
+  meshes, only if the .laz exists), because ODM 3.6.2 only checks that they exist. Checked with ODM's real stage files and
+  fake programs: 8 rerun stages x RGB/MS all pass and finished work is not repeated.
+- Last lines: result_line() prints FAILED / FINISHED WITH AN ERROR + WHY (failure_reason is also in run_info.json).
+
 ## 8. Planned test order
+0. NEXT: 53-image zip on Kaggle GPU as regression run of v2.3.1, then the user makes the GitHub release v2.3.1.
 1. DONE 2026-12-06: 53-image zip, GPU regression (0.58 px, 25.6 min, see section 6). v2.3.0 may be released.
 2. Small M3M subset (~30 captures: 30 _D.JPG + 120 _MS_*.TIF), MODE="auto" → RGB + MS jobs.
 3. 209-image folder (OOM recovery + auto-boundary).
